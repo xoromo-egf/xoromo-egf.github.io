@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Gestion des licences — Xoromo EGF</title>
+<style>
+  :root{ --bg:#16241C; --surface:#1E3327; --surface-2:#24402F; --line:#3A5A44; --paper:#F1E9D8; --paper-dim:#C7BDA6; --brass:#C9A227; --coral:#E2725B; --sage:#8FAE93; --ok:#6FCF97; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body{ margin:0; background:var(--bg); color:var(--paper); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; padding:18px 16px 60px; max-width:640px; margin:0 auto; }
+  h1{ font-family:Georgia,serif; color:var(--brass); font-size:22px; margin:0 0 4px; }
+  h2{ font-size:15px; color:var(--brass); margin:26px 0 10px; font-family:Georgia,serif; }
+  .sub{ color:var(--paper-dim); font-size:13px; margin-bottom:16px; }
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  label{ display:block; font-size:12px; color:var(--sage); margin:10px 0 4px; }
+  input,select{ width:100%; padding:12px; border-radius:10px; border:1px solid var(--line); background:var(--surface-2); color:var(--paper); font-size:15px; font-family:inherit; }
+  button{ border:none; border-radius:10px; padding:11px 14px; font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; }
+  .primary{ background:var(--brass); color:#1B2B22; width:100%; margin-top:14px; }
+  .ghost{ background:transparent; border:1px solid var(--line); color:var(--paper); padding:8px 10px; font-size:12px; font-weight:500; }
+  .ghost.warn{ border-color:var(--coral); color:var(--coral); }
+  .row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .msg{ font-size:13px; margin-top:10px; min-height:18px; color:var(--coral); }
+  .msg.ok{ color:var(--ok); }
+  .lic-name{ font-weight:700; font-size:16px; }
+  .lic-code{ font-family:Georgia,serif; color:var(--brass); letter-spacing:1px; font-size:15px; margin:4px 0; word-break:break-all; }
+  .badge{ display:inline-block; font-size:12px; padding:3px 8px; border-radius:20px; margin-top:2px; }
+  .b-ok{ background:#1f4a33; color:var(--ok); }
+  .b-soon{ background:#4a3d12; color:#f2c94c; }
+  .b-off{ background:#4a2a22; color:var(--coral); }
+  .top{ display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .hidden{ display:none; }
+</style>
+</head>
+<body>
+
+<div id="loginView">
+  <h1>🔐 Gestion des licences</h1>
+  <div class="sub">Espace réservé au vendeur de Xoromo EGF.</div>
+  <div class="card">
+    <label for="email">E-mail</label>
+    <input type="email" id="email" autocomplete="username">
+    <label for="password">Mot de passe</label>
+    <input type="password" id="password" autocomplete="current-password">
+    <button class="primary" id="loginBtn">Se connecter</button>
+    <div class="msg" id="loginMsg"></div>
+  </div>
+</div>
+
+<div id="appView" class="hidden">
+  <div class="top">
+    <div><h1>🔑 Licences</h1><div class="sub" id="countInfo"></div></div>
+    <button class="ghost" id="logoutBtn">Déconnexion</button>
+  </div>
+
+  <h2>Nouveau client</h2>
+  <div class="card">
+    <label for="newName">Nom du client / de la boutique</label>
+    <input type="text" id="newName" placeholder="Ex. Boutique Awa — Thiès">
+    <label for="newDuration">Durée</label>
+    <select id="newDuration">
+      <option value="30">1 mois</option>
+      <option value="90">3 mois</option>
+      <option value="180">6 mois</option>
+      <option value="365" selected>1 an</option>
+    </select>
+    <label for="newExisting">Code existant (optionnel : pour ta propre boutique déjà partagée)</label>
+    <input type="text" id="newExisting" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters">
+    <button class="primary" id="createBtn">Créer la licence</button>
+    <div class="msg" id="createMsg"></div>
+  </div>
+
+  <h2>Mes clients</h2>
+  <input type="search" id="search" placeholder="Rechercher un client ou un code…">
+  <div id="list" style="margin-top:12px;"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAkXH21SPK991W9p6PUQsKOnGD86kBUbQ0",
+  authDomain: "xoromo-egf.firebaseapp.com",
+  projectId: "xoromo-egf",
+  storageBucket: "xoromo-egf.firebasestorage.app",
+  messagingSenderId: "307089819430",
+  appId: "1:307089819430:web:534b0e4a6fd1d0da2823e7"
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+const SITE_URL = "https://xoromo-egf.github.io/";
+const $ = id => document.getElementById(id);
+let licences = [];
+let unsub = null;
+
+function genCode(){
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+}
+const norm = raw => String(raw||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const fmt = id => id.toUpperCase().replace(/(.{4})(?=.)/g,'$1-');
+const fmtDate = d => d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+$('loginBtn').onclick = async ()=>{
+  $('loginMsg').textContent = '';
+  try{ await signInWithEmailAndPassword(auth, $('email').value.trim(), $('password').value); }
+  catch(e){ $('loginMsg').textContent = 'Connexion refusée : vérifie l\'e-mail et le mot de passe.'; }
+};
+$('logoutBtn').onclick = ()=> signOut(auth);
+
+onAuthStateChanged(auth, user=>{
+  const admin = user && !user.isAnonymous;
+  $('loginView').classList.toggle('hidden', !!admin);
+  $('appView').classList.toggle('hidden', !admin);
+  if(unsub){ unsub(); unsub = null; }
+  if(admin){
+    unsub = onSnapshot(collection(db,'licences'), snap=>{
+      licences = snap.docs.map(d=>({ code:d.id, ...d.data() }));
+      render();
+    }, err=>{
+      $('countInfo').textContent = 'Accès refusé : ton compte n\'est pas autorisé (vérifie l\'UID dans les règles Firestore).';
+    });
+  }
+});
+
+function status(l){
+  const exp = l.expiresAt && l.expiresAt.toDate ? l.expiresAt.toDate() : new Date(0);
+  const days = Math.ceil((exp - Date.now())/86400000);
+  if(l.active !== true) return { cls:'b-off', text:'Suspendue', days, exp, rank:3 };
+  if(days < 0) return { cls:'b-off', text:'Expirée le ' + fmtDate(exp), days, exp, rank:0 };
+  if(days <= 7) return { cls:'b-soon', text:'Expire dans ' + days + ' j (' + fmtDate(exp) + ')', days, exp, rank:1 };
+  return { cls:'b-ok', text:'Active jusqu\'au ' + fmtDate(exp) + ' (' + days + ' j)', days, exp, rank:2 };
+}
+
+function whatsappText(l){
+  return "Bonjour, voici ton code d'activation Xoromo EGF : " + fmt(l.code) +
+    "\nValable jusqu'au " + fmtDate(status(l).exp) +
+    "\n1) Ouvre " + SITE_URL + " dans Chrome\n2) Menu ⋮ puis « Ajouter à l'écran d'accueil »\n3) Réglages (icône ↓) → « Code d'activation » → colle le code → Activer.";
+}
+
+function render(){
+  const q = $('search').value.trim().toLowerCase();
+  const rows = licences.filter(l => !q || (l.name||'').toLowerCase().includes(q) || l.code.includes(norm(q)||'§'))
+    .sort((a,b)=> status(a).days - status(b).days);
+  $('countInfo').textContent = licences.length + ' licence' + (licences.length>1?'s':'') +
+    ' · ' + licences.filter(l=>status(l).rank===2||status(l).rank===1).length + ' active(s)';
+  $('list').innerHTML = rows.map(l=>{
+    const st = status(l);
+    return `<div class="card">
+      <div class="lic-name">${esc(l.name||'(sans nom)')}</div>
+      <div class="lic-code">${fmt(l.code)}</div>
+      <span class="badge ${st.cls}">${esc(st.text)}</span>
+      <div class="row">
+        <button class="ghost" data-a="ext30" data-c="${l.code}">+1 mois</button>
+        <button class="ghost" data-a="ext365" data-c="${l.code}">+1 an</button>
+        <button class="ghost ${l.active===true?'warn':''}" data-a="toggle" data-c="${l.code}">${l.active===true?'Suspendre':'Réactiver'}</button>
+        <button class="ghost" data-a="copy" data-c="${l.code}">Copier</button>
+        <button class="ghost" data-a="wa" data-c="${l.code}">WhatsApp</button>
+        <button class="ghost warn" data-a="del" data-c="${l.code}">Supprimer</button>
+      </div></div>`;
+  }).join('') || '<div class="sub">Aucune licence.</div>';
+}
+$('search').oninput = render;
+
+$('list').onclick = async e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  const l = licences.find(x=>x.code===b.dataset.c); if(!l) return;
+  const a = b.dataset.a;
+  try{
+    if(a==='ext30' || a==='ext365'){
+      const base = Math.max(Date.now(), status(l).exp.getTime());
+      const days = a==='ext30' ? 30 : 365;
+      await updateDoc(doc(db,'licences',l.code), { expiresAt: Timestamp.fromMillis(base + days*86400000), active: true });
+    }else if(a==='toggle'){
+      await updateDoc(doc(db,'licences',l.code), { active: l.active !== true });
+    }else if(a==='copy'){
+      await navigator.clipboard.writeText(fmt(l.code)); b.textContent = 'Copié ✔';
+    }else if(a==='wa'){
+      window.open('https://wa.me/?text=' + encodeURIComponent(whatsappText(l)), '_blank');
+    }else if(a==='del'){
+      if(confirm('Supprimer la licence de « ' + (l.name||l.code) + ' » ? Son accès sera coupé (les données du client restent sur ses appareils).')){
+        await deleteDoc(doc(db,'licences',l.code));
+      }
+    }
+  }catch(err){ alert('Erreur : ' + (err.code||err.message)); }
+};
+
+$('createBtn').onclick = async ()=>{
+  const name = $('newName').value.trim();
+  const msg = $('createMsg'); msg.className = 'msg'; msg.textContent = '';
+  if(!name){ msg.textContent = 'Saisis le nom du client.'; return; }
+  let code = norm($('newExisting').value);
+  if(code && code.length !== 16){ msg.textContent = 'Un code existant contient 16 caractères.'; return; }
+  if(!code) code = genCode();
+  const days = parseInt($('newDuration').value, 10);
+  try{
+    await setDoc(doc(db,'licences',code), {
+      name, active: true,
+      expiresAt: Timestamp.fromMillis(Date.now() + days*86400000),
+      createdAt: Timestamp.now()
+    }, { merge: true });
+    msg.className = 'msg ok';
+    msg.textContent = 'Licence créée : ' + fmt(code);
+    $('newName').value = ''; $('newExisting').value = '';
+  }catch(err){ msg.textContent = 'Erreur : ' + (err.code||err.message); }
+};
+</script>
+</body>
+</html>
