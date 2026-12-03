@@ -917,6 +917,8 @@
     <button type="button" class="btn btn-primary" style="background: var(--surface-2); color: var(--brass); border:1px solid var(--brass);" id="addPaymentBtn">➖ Remboursement</button>
   </div>
 
+  <a class="btn btn-danger" id="remindWaBtn" target="_blank" rel="noopener" style="display:none; border-color:var(--sage); color:var(--sage); text-decoration:none; text-align:center; box-sizing:border-box; margin-bottom:10px;">💬 Rappeler par WhatsApp</a>
+
   <div id="creditEntryForm" style="display:none;">
     <div class="field" id="entryProductField">
       <label for="entryProduct">Produit pris à crédit (optionnel)</label>
@@ -2479,6 +2481,32 @@ function closeClientDetail(){
   currentClientId = null;
 }
 
+function waNumber(raw){
+  let d = String(raw||'').replace(/[^\d+]/g,'');
+  if(!d) return '';
+  if(d.startsWith('+')) return d.slice(1).replace(/\D/g,'');
+  d = d.replace(/\D/g,'');
+  if(d.startsWith('00')) return d.slice(2);
+  if(d.length === 9) return '221' + d;      // numéro sénégalais sans indicatif
+  return d;
+}
+function updateRemindBtn(c, bal){
+  const a = document.getElementById('remindWaBtn');
+  if(!a) return;
+  if(!(bal > 0)){ a.style.display = 'none'; return; }
+  const shop = (shopInfo && shopInfo.name) ? shopInfo.name : 'la boutique';
+  let msg = 'Bonjour ' + c.name + ', ici ' + shop + '. Votre solde à régler est de ' + dm(bal) + '.';
+  const pay = [];
+  if(shopInfo && shopInfo.waveLink) pay.push('Wave');
+  if(shopInfo && shopInfo.orangeMoney) pay.push('Orange Money (' + shopInfo.orangeMoney + ')');
+  if(pay.length) msg += ' Vous pouvez payer par ' + pay.join(' ou ') + '.';
+  msg += ' Merci de passer nous voir. Bonne journée !';
+  const num = waNumber(c.phone);
+  a.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg);
+  a.textContent = num ? '💬 Rappeler par WhatsApp' : '💬 Rappeler par WhatsApp (choisir le contact)';
+  a.style.display = 'block';
+}
+
 function renderClientDetail(){
   const c = clients.find(x=>x.id===currentClientId);
   if(!c) return;
@@ -2488,6 +2516,7 @@ function renderClientDetail(){
   document.getElementById('clientDetailBalance').textContent = dm(bal);
   document.getElementById('clientDetailBalance').style.color = bal>0 ? 'var(--coral)' : 'var(--brass)';
   document.getElementById('clientDetailBalanceLabel').textContent = bal > 0 ? 'Doit à la boutique' : (bal < 0 ? 'Crédit en sa faveur' : 'Compte soldé');
+  updateRemindBtn(c, bal);
 
   const entries = creditEntries.filter(e=>e.clientId===c.id).sort((a,b)=> new Date(b.date)-new Date(a.date));
   const histEl = document.getElementById('clientHistoryList');
