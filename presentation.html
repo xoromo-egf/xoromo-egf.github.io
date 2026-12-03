@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Xoromo EGF — Gérez votre boutique sur téléphone et ordinateur</title>
+<meta name="description" content="Application de gestion de boutique sur téléphone et ordinateur : stock, ventes, factures, crédits clients. Fonctionne sans Internet. 14 jours d'essai gratuit.">
+<style>
+:root{--bg:#16241C;--card:#1F3326;--card2:#264230;--paper:#F1E9D8;--dim:#C7BDA6;--brass:#C9A227;--sage:#8FAE93;--ink:#16241C}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--paper);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;line-height:1.55}
+.wrap{max-width:720px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:Georgia,serif;margin:0}
+section{padding:36px 0}
+h2{color:var(--brass);font-size:24px;margin-bottom:6px}
+.sub{color:var(--dim);margin:0 0 20px}
+.hero{padding:48px 0 32px;text-align:center}
+.logo{display:inline-flex;align-items:center;justify-content:center;width:72px;height:72px;border-radius:18px;background:var(--card);color:var(--brass);font:bold 40px Georgia,serif;margin-bottom:16px;border:1px solid var(--brass)}
+.hero h1{font-size:30px;line-height:1.2;margin-bottom:12px}
+.hero p{color:var(--dim);font-size:17px;margin:0 auto 24px;max-width:520px}
+.devices{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:-8px 0 22px}.devices span{background:var(--card);border:1px solid var(--brass);color:var(--brass);border-radius:20px;padding:6px 14px;font-size:14px;font-weight:600}
+.btn{display:block;text-align:center;text-decoration:none;font-weight:700;font-size:17px;padding:15px 20px;border-radius:14px;margin:10px auto;max-width:420px}
+.btn-p{background:var(--brass);color:var(--ink)}
+.btn-s{border:1px solid var(--brass);color:var(--brass)}
+.note{color:var(--sage);font-size:14px;text-align:center}
+.grid{display:grid;gap:12px}
+.card{background:var(--card);border-radius:16px;padding:16px 18px;border:1px solid #2d4a37}
+.card h3{font-size:17px;margin-bottom:4px}
+.card p{margin:0;color:var(--dim);font-size:15px}
+.steps{counter-reset:s;display:grid;gap:12px}
+.step{background:var(--card);border-radius:16px;padding:16px 18px 16px 62px;position:relative}
+.step:before{counter-increment:s;content:counter(s);position:absolute;left:16px;top:14px;width:34px;height:34px;border-radius:50%;background:var(--brass);color:var(--ink);font-weight:700;display:flex;align-items:center;justify-content:center}
+.step b{display:block}
+.step span{color:var(--dim);font-size:15px}
+.prices{display:grid;gap:12px}
+.price{background:var(--card);border-radius:18px;padding:20px;text-align:center;border:1px solid #2d4a37}
+.price.best{border:2px solid var(--brass);background:var(--card2)}
+.price .tag{display:inline-block;background:var(--brass);color:var(--ink);font-size:12px;font-weight:700;border-radius:20px;padding:3px 10px;margin-bottom:8px}
+.price .amt{font:bold 32px Georgia,serif;color:var(--paper)}
+.price .amt small{font-size:16px;color:var(--dim);font-family:inherit;font-weight:400}
+.price p{margin:6px 0 0;color:var(--dim);font-size:14px}
+details{background:var(--card);border-radius:14px;padding:14px 18px;margin-bottom:10px}
+summary{font-weight:600;cursor:pointer}
+details p{color:var(--dim);margin:10px 0 0;font-size:15px}
+footer{padding:28px 0 48px;text-align:center;color:var(--sage);font-size:14px}
+footer a{color:var(--brass)}
+ul.ok{list-style:none;padding:0;margin:0}
+ul.ok li{padding:4px 0 4px 26px;position:relative;color:var(--dim);font-size:15px}
+ul.ok li:before{content:"✓";position:absolute;left:0;color:var(--brass);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <div class="logo">X</div>
+  <h1>Votre boutique, bien tenue, sur téléphone et sur ordinateur</h1>
+  <p>Xoromo EGF suit votre stock, vos ventes et vos clients qui doivent de l'argent. Simple, en FCFA, et même sans Internet.</p>
+  <div class="devices"><span>📱 Téléphone</span><span>💻 Ordinateur</span></div>
+  <a class="btn btn-p" id="waTop" target="_blank" rel="noopener">💬 Essayer 14 jours gratuitement</a>
+  <a class="btn btn-s" href="https://xoromo-egf.github.io/" target="_blank" rel="noopener">Ouvrir l'application</a>
+  <div class="note">Sans carte bancaire · Paiement par Wave ou Orange Money</div>
+</header>
+
+<section>
+  <h2>Ce que vous pouvez faire</h2>
+  <p class="sub">Tout ce qu'il faut pour gérer une boutique au quotidien.</p>
+  <div class="grid">
+    <div class="card"><h3>📦 Stock toujours à jour</h3><p>Chaque vente retire les articles du stock. Une alerte vous prévient quand un produit va manquer.</p></div>
+    <div class="card"><h3>🛒 Ventes au détail et en gros</h3><p>Plusieurs articles dans un même panier, prix détail ou gros, annulation en un geste.</p></div>
+    <div class="card"><h3>🧾 Factures</h3><p>Créez et partagez une facture sur WhatsApp, avec votre paiement Wave ou Orange Money.</p></div>
+    <div class="card"><h3>📒 Crédits et acomptes</h3><p>Notez qui vous doit quoi, encaissez les remboursements, et rappelez le client par WhatsApp en un bouton.</p></div>
+    <div class="card"><h3>📊 Dépenses et chiffre d'affaires</h3><p>Voyez ce que vous gagnez chaque mois et ce que la boutique dépense.</p></div>
+    <div class="card"><h3>👥 Partage entre partenaires</h3><p>Vous et votre associé voyez les mêmes données, en direct, sur vos téléphones et ordinateurs.</p></div>
+    <div class="card"><h3>📱💻 Téléphone et ordinateur</h3><p>Utilisez-la sur votre téléphone au comptoir et sur l'ordinateur de la boutique. Avec le partage, tout reste synchronisé.</p></div>
+    <div class="card"><h3>🔒 Protégé et sauvegardé</h3><p>Code PIN pour protéger l'application, export de vos données quand vous voulez.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Pour commencer</h2>
+  <p class="sub">En moins de 5 minutes.</p>
+  <div class="steps">
+    <div class="step"><b>Ouvrez le site</b><span>Sur votre téléphone ou ordinateur, avec Chrome : xoromo-egf.github.io</span></div>
+    <div class="step"><b>Ajoutez-la à l'écran d'accueil</b><span>Elle s'installe comme une vraie application, sans Play Store : sur téléphone via « Ajouter à l'écran d'accueil », sur ordinateur via l'icône d'installation de Chrome.</span></div>
+    <div class="step"><b>Entrez votre code</b><span>Après votre paiement, je vous envoie votre code d'activation par WhatsApp.</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>Tarifs</h2>
+  <p class="sub">14 jours d'essai gratuit, puis :</p>
+  <div class="prices">
+    <div class="price"><div class="amt">5 000 <small>FCFA / mois</small></div><p>Sans engagement. Renouvelez quand vous voulez.</p></div>
+    <div class="price best"><span class="tag">2 mois offerts</span><div class="amt">50 000 <small>FCFA / an</small></div><p>Soit 10 mois payés pour 12 mois d'utilisation.</p></div>
+  </div>
+  <p class="note" style="margin-top:14px">Paiement par Wave ou Orange Money. Pas de renouvellement automatique.</p>
+</section>
+
+<section>
+  <h2>Questions fréquentes</h2>
+  <details><summary>Faut-il Internet pour travailler ?</summary><p>Non. L'application fonctionne sans connexion. Internet sert seulement à activer l'abonnement et au partage entre partenaires.</p></details>
+  <details><summary>Que deviennent mes données si je perds mon téléphone ?</summary><p>Elles sont sur votre téléphone. Utilisez « Exporter » régulièrement et gardez le fichier sur Google Drive ou par e-mail. Avec le partage activé, vos données sont aussi copiées en ligne.</p></details>
+  <details><summary>Qui peut voir mes données ?</summary><p>Vous, et les partenaires à qui vous donnez le code de votre boutique. Je ne consulte pas vos ventes ni votre stock. Détails dans la politique de confidentialité.</p></details>
+  <details><summary>Puis-je travailler à plusieurs, ou sur plusieurs appareils ?</summary><p>Oui. Avec le partage, vous et vos partenaires voyez les mêmes données en direct, sur téléphone comme sur ordinateur.</p></details>
+  <details><summary>Est-ce que ça marche sur ordinateur ?</summary><p>Oui. Ouvrez xoromo-egf.github.io avec Chrome sur votre ordinateur et installez-la. Les données d'un appareil ne passent sur un autre que si vous activez le partage avec votre code de boutique.</p></details>
+  <details><summary>Comment payer ?</summary><p>Par Wave ou Orange Money. Dès réception, je vous envoie votre code d'activation sur WhatsApp.</p></details>
+  <details><summary>Et si mon abonnement se termine ?</summary><p>Vos données restent sur votre téléphone et vous pouvez les exporter. Pour continuer à utiliser l'application, demandez un renouvellement.</p></details>
+</section>
+
+<section style="text-align:center">
+  <h2>Prêt à essayer ?</h2>
+  <p class="sub">Écrivez-moi sur WhatsApp, je vous guide pas à pas.</p>
+  <a class="btn btn-p" id="waBottom" target="_blank" rel="noopener">💬 Démarrer mon essai gratuit</a>
+</section>
+
+<footer>
+  <p>Xoromo EGF · <a href="mailto:xoromo.egf@gmail.com">xoromo.egf@gmail.com</a> · WhatsApp +221 77 711 57 24</p>
+  <p><a href="conditions-utilisation.html">Conditions d'utilisation</a> · <a href="politique-confidentialite.html">Politique de confidentialité</a></p>
+</footer>
+
+</div>
+<script>
+  var wa = 'https://wa.me/221777115724?text=' + encodeURIComponent("Bonjour, je souhaite essayer Xoromo EGF pour ma boutique.");
+  document.getElementById('waTop').href = wa;
+  document.getElementById('waBottom').href = wa;
+</script>
+</body>
+</html>
