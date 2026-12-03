@@ -777,6 +777,14 @@
     </div>
   </div>
 
+  <div class="section-label" style="margin-top:4px;">Importer des articles (Excel ou CSV)</div>
+  <div class="stock-note">Ajoute plusieurs articles d'un coup depuis un fichier .xlsx ou .csv. Tes articles actuels ne sont pas modifiés : les doublons (même nom et même couleur) sont ignorés.</div>
+  <input type="file" id="stockFile" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;">
+  <div class="sheet-actions" style="margin-bottom:8px;">
+    <button type="button" class="btn btn-primary" id="stockImportBtn">📥 Choisir un fichier</button>
+    <button type="button" class="btn btn-danger" style="border-color: var(--line); color: var(--paper);" id="stockTemplateBtn">📄 Modèle</button>
+  </div>
+
   <div class="section-label" style="margin-top:4px;">Restaurer une sauvegarde</div>
   <div class="stock-note warn" id="importWarn">Attention : l'importation remplace toutes les données actuelles.</div>
   <input type="file" id="importFile" accept="application/json,.json" style="display:none;">
@@ -3452,6 +3460,172 @@ document.getElementById('importFile').addEventListener('change', (e)=>{
     showToast('Sauvegarde restaurée avec succès');
   };
   reader.readAsText(file);
+});
+
+
+/* ---------- IMPORT DU STOCK (CSV / EXCEL .xlsx) ---------- */
+const STOCK_FIELDS = {
+  name:['nom','article','designation','produit','libelle','nomdelarticle'],
+  sector:['secteur','boutique','rayon'],
+  category:['categorie','famille','type'],
+  color:['couleur'],
+  qty:['quantite','qte','stock','quantiteenstock'],
+  threshold:['seuil','seuilalerte','alerte'],
+  buyPrice:['prixachat','achat','prixdachat','pa'],
+  sellPrice:['prixvente','vente','prixdevente','pv','prix'],
+  cartonUnits:['unitesparcarton','unitescarton','nbparcarton','cartonunits','unitesducarton'],
+  cartonBuyPrice:['prixachatcarton','achatcarton','prixdachatcarton'],
+  cartonSellPrice:['prixventecarton','ventecarton','prixgros','prixdeventecarton']
+};
+function normHead(h){ return String(h||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,''); }
+function parseNum(v){
+  if(v === null || v === undefined || v === '') return null;
+  if(typeof v === 'number') return isFinite(v) ? v : null;
+  let t = String(v).replace(/ /g,' ').replace(/fcfa|f cfa|cfa|xof|f/gi,'').replace(/\s/g,'');
+  if(t.includes(',') && t.includes('.')) t = t.replace(/,/g,'');
+  else t = t.replace(',', '.');
+  const n = parseFloat(t);
+  return isFinite(n) ? n : null;
+}
+function parseCsvText(text){
+  text = text.replace(/^﻿/,'');
+  const first = text.split(/\r?\n/)[0] || '';
+  const counts = { ';': (first.match(/;/g)||[]).length, ',': (first.match(/,/g)||[]).length, '\t': (first.match(/\t/g)||[]).length };
+  const delim = Object.keys(counts).sort((x,y)=>counts[y]-counts[x])[0];
+  const rows = []; let row = [], cur = '', q = false;
+  for(let i=0;i<text.length;i++){
+    const c = text[i];
+    if(q){
+      if(c === '"'){ if(text[i+1] === '"'){ cur += '"'; i++; } else q = false; }
+      else cur += c;
+    }else if(c === '"') q = true;
+    else if(c === delim){ row.push(cur); cur = ''; }
+    else if(c === '\n' || c === '\r'){
+      if(c === '\r' && text[i+1] === '\n') i++;
+      row.push(cur); cur = ''; rows.push(row); row = [];
+    }else cur += c;
+  }
+  if(cur !== '' || row.length){ row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(x => String(x).trim() !== ''));
+}
+async function zipEntries(buf){
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  let e = -1;
+  for(let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 70000); i--){ if(dv.getUint32(i, true) === 0x06054b50){ e = i; break; } }
+  if(e < 0) throw new Error('zip');
+  const n = dv.getUint16(e+10, true); let p = dv.getUint32(e+16, true);
+  const out = {}, dec = new TextDecoder();
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p+10, true), csize = dv.getUint32(p+20, true);
+    const nl = dv.getUint16(p+28, true), el = dv.getUint16(p+30, true), cl = dv.getUint16(p+32, true), lo = dv.getUint32(p+42, true);
+    const name = dec.decode(u8.subarray(p+46, p+46+nl));
+    out[name] = { method, csize, lo };
+    p += 46 + nl + el + cl;
+  }
+  async function read(name){
+    const ent = out[name]; if(!ent) return null;
+    const ln = dv.getUint16(ent.lo+26, true), le = dv.getUint16(ent.lo+28, true);
+    const start = ent.lo + 30 + ln + le;
+    const data = u8.subarray(start, start + ent.csize);
+    if(ent.method === 0) return dec.decode(data);
+    if(typeof DecompressionStream === 'undefined') throw new Error('nostream');
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([data]).stream().pipeThrough(ds);
+    return dec.decode(await new Response(stream).arrayBuffer());
+  }
+  return { names: Object.keys(out), read };
+}
+async function parseXlsx(buf){
+  const z = await zipEntries(buf);
+  const sheets = z.names.filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).sort((a,b)=> parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+  if(!sheets.length) throw new Error('nosheet');
+  const parse = x => new DOMParser().parseFromString(x, 'application/xml');
+  const shared = [];
+  const ssx = await z.read('xl/sharedStrings.xml');
+  if(ssx){ for(const si of parse(ssx).getElementsByTagName('si')){ shared.push(Array.from(si.getElementsByTagName('t')).map(t=>t.textContent).join('')); } }
+  const doc = parse(await z.read(sheets[0]));
+  const rows = [];
+  for(const r of doc.getElementsByTagName('row')){
+    const arr = [];
+    for(const c of r.getElementsByTagName('c')){
+      const ref = c.getAttribute('r') || '', m = ref.match(/^([A-Z]+)/);
+      let col = 0; if(m){ for(const ch of m[1]) col = col*26 + (ch.charCodeAt(0)-64); col--; } else col = arr.length;
+      const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0];
+      let val = '';
+      if(t === 's' && v) val = shared[parseInt(v.textContent)] ?? '';
+      else if(t === 'inlineStr') val = Array.from(c.getElementsByTagName('t')).map(x=>x.textContent).join('');
+      else if(v) val = v.textContent;
+      arr[col] = val;
+    }
+    for(let i=0;i<arr.length;i++) if(arr[i] === undefined) arr[i] = '';
+    rows.push(arr);
+  }
+  return rows.filter(r => r.some(x => String(x).trim() !== ''));
+}
+function stockRowsToItems(rows){
+  const head = rows[0].map(normHead), idx = {};
+  for(const f in STOCK_FIELDS){ const i = head.findIndex(h => STOCK_FIELDS[f].includes(h)); if(i >= 0) idx[f] = i; }
+  if(idx.name === undefined) return null;
+  const items = []; let noName = 0;
+  for(const r of rows.slice(1)){
+    const g = f => idx[f] === undefined ? '' : r[idx[f]];
+    const name = String(g('name') ?? '').trim();
+    if(/^exemple\s*:/i.test(name)) continue;
+    if(!name){ noName++; continue; }
+    const num = (f, d) => { const n = parseNum(g(f)); return n === null ? d : n; };
+    items.push({
+      name,
+      sector: String(g('sector') ?? '').trim() || 'Général',
+      category: String(g('category') ?? '').trim(),
+      color: String(g('color') ?? '').trim(),
+      photo: '',
+      qty: Math.max(0, Math.round(num('qty', 0))),
+      threshold: Math.max(0, Math.round(num('threshold', 5))),
+      buyPrice: num('buyPrice', 0), sellPrice: num('sellPrice', 0),
+      cartonUnits: Math.round(num('cartonUnits', 0)), cartonBuyPrice: num('cartonBuyPrice', 0), cartonSellPrice: num('cartonSellPrice', 0)
+    });
+  }
+  return { items, noName };
+}
+function stockKey(p){ return (String(p.name).trim().toLowerCase() + '|' + String(p.color||'').trim().toLowerCase()); }
+async function importStockRows(rows){
+  const res = stockRowsToItems(rows);
+  if(!res){ showToast("Colonne « Nom » introuvable. Utilise le modèle."); return; }
+  const seen = new Set(products.map(stockKey)); const toAdd = []; let dup = 0;
+  for(const it of res.items){ const k = stockKey(it); if(seen.has(k)){ dup++; continue; } seen.add(k); toAdd.push(it); }
+  if(!toAdd.length){ showToast(dup ? 'Tous ces articles existent déjà' : 'Aucun article à ajouter'); return; }
+  let msg = `${toAdd.length} article(s) seront ajoutés au stock.` + (dup ? `\n${dup} déjà existant(s) ignoré(s).` : '') + (res.noName ? `\n${res.noName} ligne(s) sans nom ignorée(s).` : '') + '\nTes articles actuels ne sont pas modifiés. Continuer ?';
+  if(syncShopId) msg += '\n\nLe partage est actif : ces articles apparaîtront aussi chez tes partenaires.';
+  if(!confirm(msg)) return;
+  for(const it of toAdd) products.push({ id: uid(), ...it });
+  render();
+  await saveProducts();
+  showToast(toAdd.length + ' article(s) ajoutés');
+}
+document.getElementById('stockImportBtn').addEventListener('click', ()=> document.getElementById('stockFile').click());
+document.getElementById('stockFile').addEventListener('change', async (e)=>{
+  const file = e.target.files[0]; if(!file) return;
+  try{
+    let rows;
+    if(/\.xlsx$/i.test(file.name)) rows = await parseXlsx(await file.arrayBuffer());
+    else if(/\.xls$/i.test(file.name)){ showToast("Format .xls non pris en charge : enregistre le fichier en .xlsx ou .csv"); e.target.value=''; return; }
+    else rows = parseCsvText(await file.text());
+    if(!rows || rows.length < 2){ showToast('Le fichier est vide ou sans article'); e.target.value=''; return; }
+    await importStockRows(rows);
+  }catch(err){
+    showToast("Lecture impossible : essaie d'enregistrer le fichier en .csv");
+  }
+  e.target.value = '';
+});
+document.getElementById('stockTemplateBtn').addEventListener('click', ()=>{
+  const csv = '﻿Nom;Secteur;Catégorie;Couleur;Quantité;Seuil alerte;Prix achat;Prix vente;Unités par carton;Prix achat carton;Prix vente carton\r\n' +
+    'Exemple : Savon 100g;Alimentation;Hygiène;;24;5;300;500;12;3300;5400\r\n' +
+    'Exemple : T-shirt;Habillement;Homme;Bleu;10;3;2500;4000;;;\r\n';
+  const url = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'modele-import-stock.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
 });
 
 /* ---------- SERVICE WORKER (hors-ligne + installabilité, si hébergé en ligne) ---------- */
