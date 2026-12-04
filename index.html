@@ -1201,6 +1201,7 @@ const BACKUP_REMINDER_DAYS = 7;
 let currentTab = 'stock';
 let sellContext = null; // { productId, type }
 let shopInfo = { name: 'Ma Boutique', address: '', phone: '', waveLink: '', orangeMoney: '', securityCode: '' };
+let sellerName = ''; // nom de l'employé (mode vendeur)
 let sellerMode = false; // mode vendeur (propre à cet appareil)
 let pinPurpose = 'reveal';
 let stockValuesRevealed = false; // réinitialisé à chaque ouverture de l'app, pour la sécurité
@@ -1363,6 +1364,10 @@ async function loadAll(){
     const resR = await storageGet('boutique-role-v1');
     sellerMode = !!(resR && resR.value === 'seller');
   }catch(e){ sellerMode = false; }
+  try{
+    const resN = await storageGet('boutique-seller-name-v1');
+    sellerName = (resN && resN.value) ? String(resN.value) : '';
+  }catch(e){ sellerName = ''; }
   applyRole();
   try{
     const res7 = await storageGet('boutique-depenses-v1');
@@ -2355,7 +2360,8 @@ function renderSalesTab(type){
     key, lines,
     date: lines[0].date,
     total: lines.reduce((t,l)=> t + l.total, 0),
-    customer: lines[0].customer || ''
+    customer: lines[0].customer || '',
+    seller: lines[0].seller || ''
   })).sort((a,b)=> new Date(b.date) - new Date(a.date));
 
   html += `<div class="section-title">Ventes du jour <span class="sub">${entries.length} vente${entries.length>1?'s':''}</span></div>`;
@@ -2371,7 +2377,7 @@ function renderSalesTab(type){
       <div class="sale-entry" data-sale-id="${e.key}">
         <div class="se-info">
           <p class="se-name">${one ? escapeHtml(l0.name) : e.lines.length + ' articles'}${e.customer ? ' — ' + escapeHtml(e.customer) : ''}</p>
-          <div class="se-meta">${one ? l0.qty + ' ' + unit : e.lines.map(l => escapeHtml(l.name) + ' ×' + l.qty).join(', ')} · ${time}</div>
+          <div class="se-meta">${one ? l0.qty + ' ' + unit : e.lines.map(l => escapeHtml(l.name) + ' ×' + l.qty).join(', ')} · ${time}${e.seller ? ' · 👤 ' + escapeHtml(e.seller) : ''}</div>
         </div>
         <div class="se-right">
           <span class="se-total">${dm(e.total)}</span>
@@ -2800,6 +2806,7 @@ document.getElementById('confirmSellBtn').addEventListener('click', async ()=>{
     profit,
     unitsConsumed,
     paymentMethod: document.getElementById('sellPaymentMethod').value,
+    ...(sellerMode && sellerName ? { seller: sellerName } : {}),
     date: new Date().toISOString()
   });
   const newSaleId = sales[sales.length - 1].id;
@@ -3050,6 +3057,7 @@ async function checkoutCart(){
       profit: (l.unitPrice - l.unitBuy) * l.qty - d,
       unitsConsumed: l.qty * l.unitsPer,
       paymentMethod: lineMethod, customer, date,
+      ...(sellerMode && sellerName ? { seller: sellerName } : {}),
       ...(onCredit ? { onCredit: true, deposit: ci.deposit, clientId: creditClient.id } : {})
     };
   });
@@ -3820,6 +3828,7 @@ function renderInvoiceHistory(){
     if(!q) return true;
     return invoiceNumberFor(inv).toLowerCase().includes(q)
       || (inv.customer || '').toLowerCase().includes(q)
+      || (inv.seller || '').toLowerCase().includes(q)
       || inv.lines.some(l => l.name.toLowerCase().includes(q));
   });
 
@@ -3841,7 +3850,7 @@ function renderInvoiceHistory(){
     <div class="sale-entry" data-inv-id="${inv.id}">
       <div class="se-info">
         <p class="se-name">${escapeHtml(title)} <span style="color:var(--sage); font-weight:400;">— ${invoiceNumberFor(inv)}</span></p>
-        <div class="se-meta">${new Date(inv.date).toLocaleDateString('fr-FR')} · ${inv.type==='gros'?'Gros':'Détail'}${one ? ' · ' + l0.qty + ' ' + unit : ''}${inv.customer ? ' · ' + escapeHtml(inv.customer) : ''}</div>
+        <div class="se-meta">${new Date(inv.date).toLocaleDateString('fr-FR')} · ${inv.type==='gros'?'Gros':'Détail'}${one ? ' · ' + l0.qty + ' ' + unit : ''}${inv.customer ? ' · ' + escapeHtml(inv.customer) : ''}${inv.seller ? ' · 👤 ' + escapeHtml(inv.seller) : ''}</div>
         ${one ? '' : `<div class="se-meta" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px;">${inv.lines.map(l => escapeHtml(l.name)).join(', ')}</div>`}
       </div>
       <div class="se-right">
@@ -3922,7 +3931,9 @@ document.getElementById('confirmPinBtn').addEventListener('click', ()=>{
   if(entered && entered === shopInfo.securityCode){
     if(pinPurpose === 'exitSeller'){
       sellerMode = false;
+      sellerName = '';
       storageSet('boutique-role-v1', '');
+      storageSet('boutique-seller-name-v1', '');
       closePinSheet();
       applyRole();
       render();
@@ -4055,6 +4066,8 @@ document.addEventListener('visibilitychange', ()=>{ if(document.hidden && scanSt
 function ownerOnlyToast(){ showToast('Réservé au propriétaire'); }
 function applyRole(){
   document.body.classList.toggle('seller', sellerMode);
+  const bar = document.querySelector('#sellerBar span');
+  if(bar) bar.textContent = sellerMode && sellerName ? '👤 Mode vendeur : ' + sellerName : '👤 Mode vendeur : stock et ventes uniquement';
 }
 document.getElementById('sellerEnterBtn').addEventListener('click', async ()=>{
   if(!shopInfo.securityCode){
@@ -4062,6 +4075,10 @@ document.getElementById('sellerEnterBtn').addEventListener('click', async ()=>{
     return;
   }
   if(!confirm("Passer cet appareil en mode vendeur ?\n\nIl ne verra plus les prix d'achat, les bénéfices, les dépenses ni les réglages. Pour revenir au mode propriétaire, il faudra ton code de sécurité : ne le donne pas à l'employé.")) return;
+  let nm = prompt("Nom de l'employé (il sera inscrit sur ses ventes) :", '');
+  if(nm === null) return;
+  sellerName = (nm || '').trim() || 'Vendeur';
+  await storageSet('boutique-seller-name-v1', sellerName);
   sellerMode = true;
   await storageSet('boutique-role-v1', 'seller');
   closeBackupSheet();
@@ -4291,10 +4308,14 @@ function computeCashDay(dayKey){
   lines.forEach(l => { const k = l.invoiceId || l.id; if(!groups.has(k)) groups.set(k, []); groups.get(k).push(l); });
   const byMethod = { 'Espèces':0, 'Wave':0, 'Orange Money':0, 'Autre':0 };
   let salesTotal = 0, profit = 0, creditOnSales = 0, deposits = 0;
+  const bySeller = {};
   groups.forEach(arr => {
     const first = arr[0];
     const total = arr.reduce((t,l)=> t + (l.total||0), 0);
     salesTotal += total;
+    const sk = first.seller || 'Propriétaire';
+    bySeller[sk] = bySeller[sk] || { count:0, total:0 };
+    bySeller[sk].count++; bySeller[sk].total += total;
     profit += arr.reduce((t,l)=> t + (l.profit||0), 0);
     let received = total;
     if(first.onCredit){
@@ -4315,7 +4336,7 @@ function computeCashDay(dayKey){
   const cashSales = byMethod['Espèces'];
   const expectedCash = cashSales + repayments - expenseTotal;
   const received = byMethod['Espèces'] + byMethod['Wave'] + byMethod['Orange Money'] + byMethod['Autre'];
-  return { count: groups.size, salesTotal, profit, byMethod, received, repayments, creditOnSales, manualDebts, expenseTotal, expenseCount: dayExpenses.length, expectedCash };
+  return { bySeller, count: groups.size, salesTotal, profit, byMethod, received, repayments, creditOnSales, manualDebts, expenseTotal, expenseCount: dayExpenses.length, expectedCash };
 }
 
 function renderCashSheet(){
@@ -4327,6 +4348,12 @@ function renderCashSheet(){
     : `<b>${c.count}</b> vente${c.count>1?'s':''} (factures)<br>
        Total vendu : <b style="font-size:16px; color:var(--paper);">${dm(c.salesTotal)}</b><br>
        Bénéfice : <b style="color:var(--brass);">${dm(c.profit)}</b>`;
+  const sellerKeys = Object.keys(c.bySeller);
+  const showSellers = sellerKeys.length > 1 || (sellerKeys.length === 1 && sellerKeys[0] !== 'Propriétaire');
+  if(showSellers){
+    document.getElementById('cashSales').innerHTML += '<span style="display:block; border-top:1px dashed var(--line); margin-top:6px; padding-top:6px;">' +
+      sellerKeys.map(k => '👤 ' + escapeHtml(k) + ' : <b>' + c.bySeller[k].count + '</b> vente' + (c.bySeller[k].count>1?'s':'') + ' · <b>' + dm(c.bySeller[k].total) + '</b>').join('<br>') + '</span>';
+  }
   document.getElementById('cashIn').innerHTML = `
     💵 Espèces : <b>${dm(c.byMethod['Espèces'])}</b><br>
     🌊 Wave : <b>${dm(c.byMethod['Wave'])}</b><br>
@@ -4354,6 +4381,7 @@ function renderCashSheet(){
   const shop = (shopInfo && shopInfo.name) ? shopInfo.name : 'Boutique';
   const L = [`Clôture de caisse — ${shop}`, label, ''];
   L.push(`Ventes : ${c.count} (${money(c.salesTotal)})`);
+  if(showSellers) sellerKeys.forEach(k => L.push(`  ${k} : ${c.bySeller[k].count} vente(s), ${money(c.bySeller[k].total)}`));
   L.push(`Espèces : ${money(c.byMethod['Espèces'])}`);
   L.push(`Wave : ${money(c.byMethod['Wave'])}`);
   L.push(`Orange Money : ${money(c.byMethod['Orange Money'])}`);
@@ -4429,6 +4457,7 @@ function buildInvoiceFromLines(key, lines){
     type: first.type,
     paymentMethod: first.paymentMethod || 'Espèces',
     customer: first.customer || '',
+    seller: first.seller || '',
     gross, total,
     discount: Math.max(0, gross - total),
     onCredit: !!first.onCredit,
@@ -4462,6 +4491,7 @@ function buildInvoiceText(inv){
   out += 'Facture N° ' + invoiceNumberFor(inv) + '\n';
   out += dateStr + ' - ' + timeStr + '\n';
   if(inv.customer) out += 'Client : ' + inv.customer + '\n';
+  if(inv.seller) out += 'Vendeur : ' + inv.seller + '\n';
   out += line + '\n';
   inv.lines.forEach(l=>{
     const unitLabel = l.type === 'gros' ? 'carton' + (l.qty>1?'s':'') : 'unité' + (l.qty>1?'s':'');
