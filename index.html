@@ -928,6 +928,7 @@
 <div class="sheet" id="statsSheet">
   <div class="sheet-handle"></div>
   <h2>Chiffre d'affaires</h2>
+  <button type="button" class="btn btn-primary" id="openCashBtn" style="width:100%; margin-bottom:14px;">🧾 Clôture de caisse du jour</button>
   <div class="field">
     <label for="statsMonthPicker">Mois</label>
     <input type="month" id="statsMonthPicker">
@@ -953,6 +954,42 @@
 
   <div class="sheet-actions">
     <button type="button" class="btn btn-danger" style="flex:1; border-color: var(--line); color: var(--paper);" id="closeStatsBtn">Fermer</button>
+  </div>
+</div>
+
+<!-- SHEET: clôture de caisse -->
+<div class="overlay" id="overlayCash"></div>
+<div class="sheet" id="cashSheet">
+  <div class="sheet-handle"></div>
+  <h2>Clôture de caisse</h2>
+  <div class="field">
+    <label for="cashDate">Jour</label>
+    <input type="date" id="cashDate">
+  </div>
+
+  <div class="section-label" style="margin-top:4px;">Ventes du jour</div>
+  <div class="backup-summary" id="cashSales"></div>
+
+  <div class="section-label">Argent encaissé</div>
+  <div class="backup-summary" id="cashIn"></div>
+
+  <div class="section-label">Non encaissé (crédit) et dépenses</div>
+  <div class="backup-summary" id="cashOut"></div>
+
+  <div class="section-label">Compte de la caisse (espèces)</div>
+  <div class="backup-summary" id="cashExpected"></div>
+  <div class="field">
+    <label for="cashCounted">Espèces comptées dans la caisse (FCFA)</label>
+    <input type="number" id="cashCounted" inputmode="numeric" placeholder="Ex. 45000">
+  </div>
+  <div class="backup-summary" id="cashGap" style="display:none;"></div>
+  <div class="stock-note">Calcul : espèces des ventes + remboursements de crédit reçus − dépenses du jour. Si une dépense ou un remboursement passe par Wave ou Orange Money, tiens-en compte dans l'écart.</div>
+
+  <div class="sheet-actions" style="margin-bottom:8px;">
+    <button type="button" class="btn btn-primary" id="cashShareBtn">📤 Partager le résumé</button>
+  </div>
+  <div class="sheet-actions">
+    <button type="button" class="btn btn-danger" style="flex:1; border-color: var(--line); color: var(--paper);" id="closeCashBtn">Fermer</button>
   </div>
 </div>
 
@@ -4028,6 +4065,116 @@ function closeStatsSheet(){
   statsSheet.classList.remove('open');
 }
 document.getElementById('statsBtn').addEventListener('click', openStatsSheet);
+
+
+/* ---------- CLÔTURE DE CAISSE ---------- */
+const overlayCash = document.getElementById('overlayCash');
+const cashSheet = document.getElementById('cashSheet');
+let cashSummaryText = '';
+
+function computeCashDay(dayKey){
+  const lines = sales.filter(x => String(x.date||'').slice(0,10) === dayKey);
+  const groups = new Map();
+  lines.forEach(l => { const k = l.invoiceId || l.id; if(!groups.has(k)) groups.set(k, []); groups.get(k).push(l); });
+  const byMethod = { 'Espèces':0, 'Wave':0, 'Orange Money':0, 'Autre':0 };
+  let salesTotal = 0, profit = 0, creditOnSales = 0, deposits = 0;
+  groups.forEach(arr => {
+    const first = arr[0];
+    const total = arr.reduce((t,l)=> t + (l.total||0), 0);
+    salesTotal += total;
+    profit += arr.reduce((t,l)=> t + (l.profit||0), 0);
+    let received = total;
+    if(first.onCredit){
+      const dep = Math.min(first.deposit || 0, total);
+      received = dep; deposits += dep; creditOnSales += total - dep;
+    }
+    if(received > 0){
+      const m = first.paymentMethod;
+      const key = (m === 'Espèces' || m === 'Wave' || m === 'Orange Money') ? m : 'Autre';
+      byMethod[key] += received;
+    }
+  });
+  const dayEntries = creditEntries.filter(e => String(e.date||'').slice(0,10) === dayKey);
+  const repayments = dayEntries.filter(e => e.type === 'payment').reduce((t,e)=> t + e.amount, 0);
+  const manualDebts = dayEntries.filter(e => e.type === 'debt' && !e.invoiceId).reduce((t,e)=> t + e.amount, 0);
+  const dayExpenses = expenses.filter(e => String(e.date||'').slice(0,10) === dayKey);
+  const expenseTotal = dayExpenses.reduce((t,e)=> t + e.amount, 0);
+  const cashSales = byMethod['Espèces'];
+  const expectedCash = cashSales + repayments - expenseTotal;
+  const received = byMethod['Espèces'] + byMethod['Wave'] + byMethod['Orange Money'] + byMethod['Autre'];
+  return { count: groups.size, salesTotal, profit, byMethod, received, repayments, creditOnSales, manualDebts, expenseTotal, expenseCount: dayExpenses.length, expectedCash };
+}
+
+function renderCashSheet(){
+  const day = document.getElementById('cashDate').value || todayKey();
+  const c = computeCashDay(day);
+  const label = new Date(day + 'T12:00:00').toLocaleDateString('fr-FR', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+  document.getElementById('cashSales').innerHTML = c.count === 0 && c.repayments === 0 && c.expenseCount === 0
+    ? `<span style="color:var(--paper-dim);">Aucune opération ce jour-là.</span>`
+    : `<b>${c.count}</b> vente${c.count>1?'s':''} (factures)<br>
+       Total vendu : <b style="font-size:16px; color:var(--paper);">${dm(c.salesTotal)}</b><br>
+       Bénéfice : <b style="color:var(--brass);">${dm(c.profit)}</b>`;
+  document.getElementById('cashIn').innerHTML = `
+    💵 Espèces : <b>${dm(c.byMethod['Espèces'])}</b><br>
+    🌊 Wave : <b>${dm(c.byMethod['Wave'])}</b><br>
+    🍊 Orange Money : <b>${dm(c.byMethod['Orange Money'])}</b>` +
+    (c.byMethod['Autre'] > 0 ? `<br>Autre : <b>${dm(c.byMethod['Autre'])}</b>` : '') +
+    `<br>↩️ Remboursements de crédit reçus : <b>${dm(c.repayments)}</b><br>
+     <span style="display:block; border-top:1px dashed var(--line); margin-top:6px; padding-top:6px;">Total encaissé : <b style="font-size:16px; color:var(--brass);">${dm(c.received + c.repayments)}</b></span>`;
+  document.getElementById('cashOut').innerHTML = `
+    Ventes à crédit (reste à payer) : <b style="color:var(--coral);">${dm(c.creditOnSales + c.manualDebts)}</b><br>
+    Dépenses (${c.expenseCount}) : <b style="color:var(--coral);">${dm(c.expenseTotal)}</b><br>
+    <span style="display:block; border-top:1px dashed var(--line); margin-top:6px; padding-top:6px;">Bénéfice net du jour : <b style="font-size:16px; color:${(c.profit - c.expenseTotal) >= 0 ? 'var(--brass)' : 'var(--coral)'};">${dm(c.profit - c.expenseTotal)}</b></span>`;
+  document.getElementById('cashExpected').innerHTML = `Espèces attendues dans la caisse : <b style="font-size:16px; color:var(--paper);">${dm(c.expectedCash)}</b>`;
+  const gapEl = document.getElementById('cashGap');
+  const raw = document.getElementById('cashCounted').value;
+  let gapText = '';
+  if(raw !== ''){
+    const counted = parseFloat(raw) || 0;
+    const gap = counted - c.expectedCash;
+    const col = gap === 0 ? 'var(--brass)' : 'var(--coral)';
+    const msg = gap === 0 ? 'Caisse juste ✅' : (gap > 0 ? 'Excédent' : 'Manque');
+    gapEl.style.display = 'block';
+    gapEl.innerHTML = `${msg} : <b style="font-size:16px; color:${col};">${gap === 0 ? '0 FCFA' : money(Math.abs(gap))}</b>`;
+    gapText = gap === 0 ? 'Caisse juste' : (gap > 0 ? 'Excédent : ' : 'Manque : ') + (gap === 0 ? '' : money(Math.abs(gap)));
+  }else gapEl.style.display = 'none';
+  const shop = (shopInfo && shopInfo.name) ? shopInfo.name : 'Boutique';
+  const L = [`Clôture de caisse — ${shop}`, label, ''];
+  L.push(`Ventes : ${c.count} (${money(c.salesTotal)})`);
+  L.push(`Espèces : ${money(c.byMethod['Espèces'])}`);
+  L.push(`Wave : ${money(c.byMethod['Wave'])}`);
+  L.push(`Orange Money : ${money(c.byMethod['Orange Money'])}`);
+  if(c.byMethod['Autre'] > 0) L.push(`Autre : ${money(c.byMethod['Autre'])}`);
+  L.push(`Remboursements crédit : ${money(c.repayments)}`);
+  L.push(`Total encaissé : ${money(c.received + c.repayments)}`);
+  L.push(`Ventes à crédit : ${money(c.creditOnSales + c.manualDebts)}`);
+  L.push(`Dépenses : ${money(c.expenseTotal)}`);
+  L.push(`Bénéfice net : ${money(c.profit - c.expenseTotal)}`);
+  L.push(`Espèces attendues : ${money(c.expectedCash)}`);
+  if(raw !== '') L.push(`Espèces comptées : ${money(parseFloat(raw)||0)}`, gapText);
+  cashSummaryText = L.join('\n');
+}
+function openCashSheet(){
+  document.getElementById('cashDate').value = todayKey();
+  document.getElementById('cashCounted').value = '';
+  renderCashSheet();
+  closeStatsSheet();
+  overlayCash.classList.add('open');
+  cashSheet.classList.add('open');
+}
+function closeCashSheet(){
+  overlayCash.classList.remove('open');
+  cashSheet.classList.remove('open');
+}
+document.getElementById('openCashBtn').addEventListener('click', openCashSheet);
+document.getElementById('closeCashBtn').addEventListener('click', closeCashSheet);
+overlayCash.addEventListener('click', closeCashSheet);
+document.getElementById('cashDate').addEventListener('change', renderCashSheet);
+document.getElementById('cashCounted').addEventListener('input', renderCashSheet);
+document.getElementById('cashShareBtn').addEventListener('click', async ()=>{
+  try{ if(navigator.share){ await navigator.share({ text: cashSummaryText }); return; } }catch(e){ return; }
+  try{ await navigator.clipboard.writeText(cashSummaryText); showToast('Résumé copié'); }catch(e){ showToast('Copie impossible'); }
+});
 
 /* ---------- MASQUER LES MONTANTS ---------- */
 function updateHideAmountsIcon(){
