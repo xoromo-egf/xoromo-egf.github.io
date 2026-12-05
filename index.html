@@ -938,6 +938,8 @@
       <input type="number" id="entryAmount" min="0" step="1" placeholder="0">
     </div>
     <div class="stock-note" id="entryStockNote" style="display:none;"></div>
+    <button type="button" class="btn btn-danger" id="entryAddLineBtn" style="display:none; border-color:var(--brass); color:var(--brass); margin-bottom:10px; width:100%;">➕ Ajouter ce produit à la liste</button>
+    <div id="entryLinesBox" style="display:none; margin-bottom:10px;"></div>
     <div class="field">
       <label for="entryNote">Note (optionnel)</label>
       <input type="text" id="entryNote" placeholder="Ex. Sac de riz 25kg">
@@ -2625,6 +2627,45 @@ async function undoCreditEntry(entryId){
   showToast('Opération annulée, stock restauré si besoin');
 }
 
+let entryLines = [];
+function entryLinesTotal(){
+  return entryLines.reduce((t,l)=>{ const p = products.find(x=>x.id===l.pid); return t + (p ? (p.sellPrice||0)*l.qty : 0); }, 0);
+}
+function renderEntryLines(){
+  const box = document.getElementById('entryLinesBox');
+  if(!entryLines.length){ box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  box.innerHTML = '<div class="section-title" style="margin:0 0 6px;">Produits de cette dette</div>' + entryLines.map((l,i)=>{
+    const p = products.find(x=>x.id===l.pid);
+    if(!p) return '';
+    return `<div class="sale-entry"><div class="se-info"><p class="se-name">${l.qty} x ${escapeHtml(p.name)}</p></div><div class="se-right"><span class="se-total">${dm((p.sellPrice||0)*l.qty)}</span><button type="button" class="se-undo" data-line="${i}">Retirer</button></div></div>`;
+  }).join('');
+  box.querySelectorAll('[data-line]').forEach(b=> b.addEventListener('click', ()=>{
+    entryLines.splice(parseInt(b.dataset.line),1);
+    renderEntryLines();
+    updateEntryProductPreview();
+    if(!entryLines.length && !document.getElementById('entryProduct').value) document.getElementById('entryAmount').value = '';
+  }));
+}
+function addEntryLine(){
+  const pid = document.getElementById('entryProduct').value;
+  if(!pid) return;
+  const p = products.find(x=>x.id===pid);
+  if(!p) return;
+  const qty = Math.max(1, parseInt(document.getElementById('entryProductQty').value) || 1);
+  const ex = entryLines.find(l=>l.pid===pid);
+  const total = (ex ? ex.qty : 0) + qty;
+  if(total > p.qty){ showToast('Stock insuffisant pour ' + p.name); return; }
+  if(ex) ex.qty = total; else entryLines.push({pid, qty});
+  document.getElementById('entryProductSearch').value = '';
+  document.getElementById('entryProductQty').value = 1;
+  fillEntryProducts('');
+  renderEntryLines();
+  document.getElementById('entryAmount').value = entryLinesTotal();
+  showToast(p.name + ' ajouté');
+}
+document.addEventListener('click', e=>{ if(e.target && e.target.id === 'entryAddLineBtn') addEntryLine(); });
+
 function fillEntryProducts(q){
   const sel = document.getElementById('entryProduct');
   const keep = sel.value;
@@ -2650,6 +2691,8 @@ function openEntryForm(type){
   document.getElementById('entryAmount').value = '';
   document.getElementById('entryNote').value = '';
   document.getElementById('entryProductQty').value = 1;
+  entryLines = [];
+  renderEntryLines();
 
   const productField = document.getElementById('entryProductField');
   const productSelect = document.getElementById('entryProduct');
@@ -2678,16 +2721,20 @@ function updateEntryProductPreview(){
   const stockNote = document.getElementById('entryStockNote');
   const pid = productSelect.value;
 
+  const addBtn = document.getElementById('entryAddLineBtn');
   if(!pid){
     qtyRow.style.display = 'none';
     stockNote.style.display = 'none';
+    addBtn.style.display = 'none';
+    if(entryLines.length) document.getElementById('entryAmount').value = entryLinesTotal();
     return;
   }
   const p = products.find(x=>x.id===pid);
   if(!p) return;
   qtyRow.style.display = 'flex';
+  addBtn.style.display = 'block';
   const qty = Math.max(1, parseInt(document.getElementById('entryProductQty').value) || 1);
-  document.getElementById('entryAmount').value = (p.sellPrice||0) * qty;
+  document.getElementById('entryAmount').value = entryLinesTotal() + (p.sellPrice||0) * qty;
 
   stockNote.style.display = 'block';
   if(qty > p.qty){
@@ -2709,6 +2756,37 @@ async function confirmEntryForm(){
   const amount = parseFloat(document.getElementById('entryAmount').value);
   if(!amount || amount <= 0){ showToast('Indique un montant valide'); return; }
   const note = document.getElementById('entryNote').value.trim();
+
+  if(pendingEntryType === 'debt'){
+    const lines = entryLines.map(l=>({...l}));
+    const cur = document.getElementById('entryProduct').value;
+    if(cur){
+      const cq = Math.max(1, parseInt(document.getElementById('entryProductQty').value) || 1);
+      const ex = lines.find(l=>l.pid===cur);
+      if(ex) ex.qty += cq; else lines.push({pid:cur, qty:cq});
+    }
+    if(lines.length > 1 || (lines.length === 1 && entryLines.length)){
+      for(const l of lines){
+        const p = products.find(x=>x.id===l.pid);
+        if(!p || l.qty > p.qty){ showToast('Stock insuffisant pour ' + (p?p.name:'un produit')); return; }
+      }
+      const now = new Date().toISOString();
+      for(const l of lines){
+        const p = products.find(x=>x.id===l.pid);
+        p.qty -= l.qty;
+        creditEntries.push({ id: uid(), clientId: currentClientId, type:'debt', amount:(p.sellPrice||0)*l.qty, note, date: now,
+          productId:p.id, productName:p.name, productQty:l.qty, sector:p.sector||'Général' });
+      }
+      await saveProducts();
+      await saveCredits();
+      entryLines = [];
+      cancelEntryForm();
+      renderClientDetail();
+      render();
+      showToast(lines.length + ' produits enregistrés à crédit');
+      return;
+    }
+  }
 
   const entry = {
     id: uid(),
