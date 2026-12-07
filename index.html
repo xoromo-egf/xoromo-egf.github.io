@@ -507,12 +507,56 @@
     .low-alert{ left:50%; right:auto; width:calc(var(--wrap) - 24px); transform:translateX(-50%); }
   }
   @media (min-width: 1000px){
-    :root{ --wrap:min(1240px, 96vw); }
+    :root{ --wrap:min(1180px, calc(96vw - 230px)); --side:220px; }
+    body{ padding-right:var(--side); }
     main{ display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:12px; align-content:start; }
     main > .empty-state, main > .section-title{ grid-column:1 / -1; }
     main > *{ margin-top:0; margin-bottom:0; }
     .sheet{ width:620px; margin-left:-310px; }
+    .tabbar{ left:calc((100vw - var(--side))/2); }
+    .fab{ left:calc((100vw - var(--side))/2); }
+    .cart-bar, .low-alert{ left:calc((100vw - var(--side))/2); }
+    #chipRow{
+      position:fixed; right:0; top:0; bottom:0; width:var(--side);
+      flex-direction:column; flex-wrap:nowrap; overflow-y:auto; overflow-x:hidden; max-height:none;
+      padding:16px 12px 80px; gap:8px; background:var(--bg); border-left:1px solid var(--line); z-index:20;
+    }
+    #chipRow::before{ content:'Catégories'; color:var(--sage); font-size:13px; letter-spacing:.04em; text-transform:uppercase; padding:0 2px 2px; }
+    #chipRow .chip{ width:100%; justify-content:flex-start; text-align:left; flex-shrink:0; }
   }
+
+  /* Écriture plus grande + catégories en cases */
+  .p-name{ font-size:20px; }
+  .p-meta{ font-size:14px; }
+  .p-meta .cat, .color-tag{ font-size:14px; }
+  .low-badge{ font-size:13px; }
+  .price-pill .pl{ font-size:12px; }
+  .price-pill .pv{ font-size:17px; }
+  .line-total{ font-size:13px; }
+  .line-total .amt{ font-size:18px; }
+  .qty-val{ font-size:21px; }
+  .stat .label{ font-size:13px; }
+  .sale-entry .se-name{ font-size:16px; }
+  .sale-entry .se-meta{ font-size:13px; }
+  .sale-entry .se-total{ font-size:16px; }
+  .field label{ font-size:14px; }
+  .stock-note, .sheet .sheet-sub{ font-size:14px; }
+  .low-banner b, .backup-banner .bb-text b{ font-size:15px; }
+  .low-banner, .backup-banner{ font-size:14px; }
+  .tab-btn{ font-size:12px; }
+  .search-box input{ font-size:17px; }
+  .chips{
+    flex-wrap:wrap; overflow-x:hidden; overflow-y:auto; max-height:210px;
+    gap:8px; padding:2px 0 4px;
+  }
+  .chip{
+    flex-shrink:1; white-space:normal; text-align:center;
+    padding:11px 16px; min-height:46px; border-radius:10px;
+    font-size:16px; font-weight:500; color:var(--paper);
+    background:var(--surface); border:1px solid var(--line);
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  }
+  .chip.active{ background:var(--brass); border-color:var(--brass); color:#1B2B22; font-weight:700; }
 </style>
 <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%20%22Xoromo%20EGF%22%2C%20%22short_name%22%3A%20%22Xoromo%20EGF%22%2C%20%22description%22%3A%20%22Gestion%20de%20stock%2C%20ventes%20d%C3%A9tail/gros%20et%20factures%20pour%20boutique%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22orientation%22%3A%20%22portrait%22%2C%20%22background_color%22%3A%20%22%2316241C%22%2C%20%22theme_color%22%3A%20%22%2316241C%22%2C%20%22icons%22%3A%20%5B%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%252316241C%27%20rx%3D%2736%27/%3E%3Ctext%20x%3D%27100%27%20y%3D%27128%27%20font-size%3D%27100%27%20text-anchor%3D%27middle%27%20fill%3D%27%2523C9A227%27%20font-family%3D%27Georgia%2Cserif%27%20font-weight%3D%27bold%27%3EX%3C/text%3E%3Crect%20x%3D%2775%27%20y%3D%27140%27%20width%3D%2750%27%20height%3D%274%27%20rx%3D%272%27%20fill%3D%27%2523C9A227%27/%3E%3C/svg%3E%22%2C%20%22sizes%22%3A%20%22192x192%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%20maskable%22%7D%2C%20%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%252316241C%27%20rx%3D%2736%27/%3E%3Ctext%20x%3D%27100%27%20y%3D%27128%27%20font-size%3D%27100%27%20text-anchor%3D%27middle%27%20fill%3D%27%2523C9A227%27%20font-family%3D%27Georgia%2Cserif%27%20font-weight%3D%27bold%27%3EX%3C/text%3E%3Crect%20x%3D%2775%27%20y%3D%27140%27%20width%3D%2750%27%20height%3D%274%27%20rx%3D%272%27%20fill%3D%27%2523C9A227%27/%3E%3C/svg%3E%22%2C%20%22sizes%22%3A%20%22512x512%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%20maskable%22%7D%5D%7D">
 </head>

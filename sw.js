@@ -1,4 +1,4 @@
-const CACHE_NAME = 'xoromo-egf-v18';
+const CACHE_NAME = 'xoromo-egf-v20';
 const ASSETS = ['./index.html', './manifest.json'];
 
 self.addEventListener('install', (event) => {
