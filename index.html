@@ -7,7 +7,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Xoromo EGF">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#16241C">
+<meta name="theme-color" content="#16241C" id="metaTheme">
+<script>try{ if(localStorage.getItem('xoromoTheme')==='light') document.documentElement.classList.add('light'); }catch(e){}</script>
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%2316241C' rx='36'/%3E%3Ctext x='100' y='128' font-size='100' text-anchor='middle' fill='%23C9A227' font-family='Georgia,serif' font-weight='bold'%3EX%3C/text%3E%3Crect x='75' y='140' width='50' height='4' rx='2' fill='%23C9A227'/%3E%3C/svg%3E">
 <title>Xoromo EGF — Gestion de stock</title>
 <style>
@@ -557,6 +558,22 @@
     display:inline-flex; align-items:center; justify-content:center; gap:6px;
   }
   .chip.active{ background:var(--brass); border-color:var(--brass); color:#1B2B22; font-weight:700; }
+
+  /* Mode clair (lisible en plein jour) */
+  html.light{
+    --bg:#F5F0E4; --surface:#FFFFFF; --surface-2:#EFE7D3; --line:#B8AD8E;
+    --paper:#16241C; --paper-dim:#44554A; --brass:#A47C00; --brass-dim:#E3CF86;
+    --coral:#C0452B; --coral-dim:#F7D8CF; --sage:#35603F;
+  }
+  html.light body{ background:var(--bg); }
+  html.light .chip.active, html.light .btn-primary, html.light .cart-bar,
+  html.light .qty-btn:active, html.light .backup-btn.active-toggle,
+  html.light .fab, html.light .sell-btn{ color:#FFFFFF; }
+  html.light .cart-bar button{ background:#16241C; color:#F5D56B; }
+  html.light .low-alert{ color:#FFFFFF; }
+  html.light .stat, html.light .product-card, html.light .sell-card, html.light .chip{ box-shadow:0 1px 3px rgba(0,0,0,0.12); }
+  html.light .tabbar{ background:#FFFFFF; }
+  @media (min-width:700px){ html.light body{ background:#E4DCC6; } }
 </style>
 <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%20%22Xoromo%20EGF%22%2C%20%22short_name%22%3A%20%22Xoromo%20EGF%22%2C%20%22description%22%3A%20%22Gestion%20de%20stock%2C%20ventes%20d%C3%A9tail/gros%20et%20factures%20pour%20boutique%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22orientation%22%3A%20%22portrait%22%2C%20%22background_color%22%3A%20%22%2316241C%22%2C%20%22theme_color%22%3A%20%22%2316241C%22%2C%20%22icons%22%3A%20%5B%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%252316241C%27%20rx%3D%2736%27/%3E%3Ctext%20x%3D%27100%27%20y%3D%27128%27%20font-size%3D%27100%27%20text-anchor%3D%27middle%27%20fill%3D%27%2523C9A227%27%20font-family%3D%27Georgia%2Cserif%27%20font-weight%3D%27bold%27%3EX%3C/text%3E%3Crect%20x%3D%2775%27%20y%3D%27140%27%20width%3D%2750%27%20height%3D%274%27%20rx%3D%272%27%20fill%3D%27%2523C9A227%27/%3E%3C/svg%3E%22%2C%20%22sizes%22%3A%20%22192x192%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%20maskable%22%7D%2C%20%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%252316241C%27%20rx%3D%2736%27/%3E%3Ctext%20x%3D%27100%27%20y%3D%27128%27%20font-size%3D%27100%27%20text-anchor%3D%27middle%27%20fill%3D%27%2523C9A227%27%20font-family%3D%27Georgia%2Cserif%27%20font-weight%3D%27bold%27%3EX%3C/text%3E%3Crect%20x%3D%2775%27%20y%3D%27140%27%20width%3D%2750%27%20height%3D%274%27%20rx%3D%272%27%20fill%3D%27%2523C9A227%27/%3E%3C/svg%3E%22%2C%20%22sizes%22%3A%20%22512x512%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%20maskable%22%7D%5D%7D">
 </head>
@@ -570,6 +587,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
       </button>
       <span class="date-tag" id="dateTag"></span>
+      <button class="backup-btn" id="themeBtn" aria-label="Changer le thème clair ou sombre" style="font-size:18px; line-height:1;">☀️</button>
       <button class="backup-btn" id="hideAmountsBtn" aria-label="Masquer les montants">
         <svg id="eyeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
@@ -4832,6 +4850,18 @@ document.getElementById('shareInvoiceBtn').addEventListener('click', async ()=>{
     showToast("Le partage n'est pas disponible sur ce navigateur");
   }
 });
+
+/* ---------- THÈME CLAIR / SOMBRE ---------- */
+function applyTheme(light){
+  document.documentElement.classList.toggle('light', light);
+  const b = document.getElementById('themeBtn');
+  if(b) b.textContent = light ? '🌙' : '☀️';
+  const m = document.getElementById('metaTheme');
+  if(m) m.setAttribute('content', light ? '#F5F0E4' : '#16241C');
+  try{ localStorage.setItem('xoromoTheme', light ? 'light' : 'dark'); }catch(e){}
+}
+document.getElementById('themeBtn').addEventListener('click', ()=> applyTheme(!document.documentElement.classList.contains('light')));
+applyTheme(document.documentElement.classList.contains('light'));
 </script>
 </body>
 </html>
