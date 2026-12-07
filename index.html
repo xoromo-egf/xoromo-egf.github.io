@@ -495,15 +495,23 @@
 
   /* ORDINATEUR : colonne centrée plus large (placé en fin de feuille pour l'emporter sur les règles de base) */
   @media (min-width: 700px){
+    :root{ --wrap:720px; }
     body{ background:#0b1811; }
-    header, .controls, main{ max-width:720px; margin:0 auto; border-left:1px solid var(--line); border-right:1px solid var(--line); background:var(--bg); }
+    header, .controls, main{ max-width:var(--wrap); margin:0 auto; border-left:1px solid var(--line); border-right:1px solid var(--line); background:var(--bg); }
     main{ min-height:60vh; }
-    .tabbar{ left:50%; right:auto; width:720px; transform:translateX(-50%); border-left:1px solid var(--line); border-right:1px solid var(--line); }
-    .fab{ left:50%; right:auto; margin-left:284px; }
-    .cart-bar{ left:50%; right:auto; width:696px; transform:translateX(-50%); }
+    .tabbar{ left:50%; right:auto; width:var(--wrap); transform:translateX(-50%); border-left:1px solid var(--line); border-right:1px solid var(--line); }
+    .fab{ left:50%; right:auto; margin-left:calc(var(--wrap)/2 - 76px); }
+    .cart-bar{ left:50%; right:auto; width:calc(var(--wrap) - 24px); transform:translateX(-50%); }
     .sheet{ left:50%; right:auto; width:560px; margin-left:-280px; border-left:1px solid var(--line); border-right:1px solid var(--line); }
-    .low-banner, .backup-banner, #licenceBanner{ max-width:684px; margin-left:auto; margin-right:auto; }
-    .low-alert{ left:50%; right:auto; width:696px; transform:translateX(-50%); }
+    .low-banner, .backup-banner, #licenceBanner{ max-width:calc(var(--wrap) - 36px); margin-left:auto; margin-right:auto; }
+    .low-alert{ left:50%; right:auto; width:calc(var(--wrap) - 24px); transform:translateX(-50%); }
+  }
+  @media (min-width: 1000px){
+    :root{ --wrap:min(1240px, 96vw); }
+    main{ display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:12px; align-content:start; }
+    main > .empty-state, main > .section-title{ grid-column:1 / -1; }
+    main > *{ margin-top:0; margin-bottom:0; }
+    .sheet{ width:620px; margin-left:-310px; }
   }
 </style>
 <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%20%22Xoromo%20EGF%22%2C%20%22short_name%22%3A%20%22Xoromo%20EGF%22%2C%20%22description%22%3A%20%22Gestion%20de%20stock%2C%20ventes%20d%C3%A9tail/gros%20et%20factures%20pour%20boutique%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22orientation%22%3A%20%22portrait%22%2C%20%22background_color%22%3A%20%22%2316241C%22%2C%20%22theme_color%22%3A%20%22%2316241C%22%2C%20%22icons%22%3A%20%5B%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%252316241C%27%20rx%3D%2736%27/%3E%3Ctext%20x%3D%27100%27%20y%3D%27128%27%20font-size%3D%27100%27%20text-anchor%3D%27middle%27%20fill%3D%27%2523C9A227%27%20font-family%3D%27Georgia%2Cserif%27%20font-weight%3D%27bold%27%3EX%3C/text%3E%3Crect%20x%3D%2775%27%20y%3D%27140%27%20width%3D%2750%27%20height%3D%274%27%20rx%3D%272%27%20fill%3D%27%2523C9A227%27/%3E%3C/svg%3E%22%2C%20%22sizes%22%3A%20%22192x192%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%20maskable%22%7D%2C%20%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20200%20200%27%3E%3Crect%20width%3D%27200%27%20height%3D%27200%27%20fill%3D%27%252316241C%27%20rx%3D%2736%27/%3E%3Ctext%20x%3D%27100%27%20y%3D%27128%27%20font-size%3D%27100%27%20text-anchor%3D%27middle%27%20fill%3D%27%2523C9A227%27%20font-family%3D%27Georgia%2Cserif%27%20font-weight%3D%27bold%27%3EX%3C/text%3E%3Crect%20x%3D%2775%27%20y%3D%27140%27%20width%3D%2750%27%20height%3D%274%27%20rx%3D%272%27%20fill%3D%27%2523C9A227%27/%3E%3C/svg%3E%22%2C%20%22sizes%22%3A%20%22512x512%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%20maskable%22%7D%5D%7D">
