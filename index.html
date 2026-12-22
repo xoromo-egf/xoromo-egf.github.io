@@ -3038,16 +3038,12 @@ async function addCurrentToCart(){
   if(!p) return;
   const type = sellContext.type;
   const isGros = type === 'gros';
-  if(cart.length > 0 && cart[0].type !== type){
-    showToast(`Ton panier contient des ventes ${cart[0].type === 'gros' ? 'en gros' : 'au détail'} : valide-le ou vide-le d'abord.`);
-    return;
-  }
   const qty = Math.max(1, parseInt(document.getElementById('sellQty').value) || 0);
   const unitsPer = isGros ? (p.cartonUnits || 1) : 1;
   if(qty * unitsPer + cartUnitsFor(p.id) > p.qty){ showToast('Stock insuffisant (panier inclus)'); return; }
   const unitPrice = isGros ? (p.cartonSellPrice || 0) : (p.sellPrice || 0);
   const unitBuy = isGros ? (p.cartonBuyPrice || 0) : (p.buyPrice || 0);
-  const existing = cart.find(l => l.productId === p.id);
+  const existing = cart.find(l => l.productId === p.id && l.type === type);
   if(existing){
     existing.qty += qty;
     existing.unitPrice = unitPrice;
@@ -3058,7 +3054,7 @@ async function addCurrentToCart(){
   await saveCart();
   closeSellSheet();
   render();
-  showToast('Ajouté au panier');
+  showToast(isGros ? 'Ajouté au panier (en gros)' : 'Ajouté au panier (détail)');
 }
 
 function openCartSheet(){
@@ -3073,8 +3069,8 @@ function closeCartSheet(){
 }
 
 function renderCartSheet(){
-  const isGros = cart[0] && cart[0].type === 'gros';
-  document.getElementById('cartSub').textContent = isGros ? 'Vente en gros (par carton)' : 'Vente au détail (par unité)';
+  const nG = cart.filter(l=>l.type==='gros').length, nD = cart.length - nG;
+  document.getElementById('cartSub').textContent = (nG && nD) ? 'Détail + gros sur la même facture' : (nG ? 'Vente en gros (par carton)' : 'Vente au détail (par unité)');
   const el = document.getElementById('cartLines');
   el.innerHTML = cart.map((l, i) => {
     const unit = l.type === 'gros' ? 'carton' : 'unité';
@@ -3082,7 +3078,7 @@ function renderCartSheet(){
     <div class="cart-line">
       <div class="cl-info">
         <p class="se-name" style="margin:0;">${escapeHtml(l.name)}</p>
-        <div class="se-meta">${money(l.unitPrice)} / ${unit}</div>
+        <div class="se-meta">${money(l.unitPrice)} / ${unit} · <b style="color:var(--brass);">${l.type === 'gros' ? 'GROS' : 'DÉTAIL'}</b></div>
       </div>
       <div class="cl-qty">
         <button type="button" class="qty-btn" data-cart="dec" data-i="${i}">−</button>
@@ -4033,7 +4029,7 @@ function renderInvoiceHistory(){
     <div class="sale-entry" data-inv-id="${inv.id}">
       <div class="se-info">
         <p class="se-name">${escapeHtml(title)} <span style="color:var(--sage); font-weight:400;">— ${invoiceNumberFor(inv)}</span></p>
-        <div class="se-meta">${new Date(inv.date).toLocaleDateString('fr-FR')} · ${inv.type==='gros'?'Gros':'Détail'}${one ? ' · ' + l0.qty + ' ' + unit : ''}${inv.customer ? ' · ' + escapeHtml(inv.customer) : ''}${inv.seller ? ' · 👤 ' + escapeHtml(inv.seller) : ''}</div>
+        <div class="se-meta">${new Date(inv.date).toLocaleDateString('fr-FR')} · ${inv.type==='gros'?'Gros':(inv.type==='mixte'?'Détail + Gros':'Détail')}${one ? ' · ' + l0.qty + ' ' + unit : ''}${inv.customer ? ' · ' + escapeHtml(inv.customer) : ''}${inv.seller ? ' · 👤 ' + escapeHtml(inv.seller) : ''}</div>
         ${one ? '' : `<div class="se-meta" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px;">${inv.lines.map(l => escapeHtml(l.name)).join(', ')}</div>`}
       </div>
       <div class="se-right">
@@ -4258,9 +4254,18 @@ document.getElementById('sellerEnterBtn').addEventListener('click', async ()=>{
     return;
   }
   if(!confirm("Passer cet appareil en mode vendeur ?\n\nIl ne verra plus les prix d'achat, les bénéfices, les dépenses ni les réglages. Pour revenir au mode propriétaire, il faudra ton code de sécurité : ne le donne pas à l'employé.")) return;
-  let nm = prompt("Nom de l'employé (il sera inscrit sur ses ventes) :", '');
-  if(nm === null) return;
-  sellerName = (nm || '').trim() || 'Vendeur';
+  let nm = '';
+  while(true){
+    nm = prompt("Prénom ou nom de l'EMPLOYÉ (il sera inscrit sur ses ventes).\n\nAttention : n'écris pas ton code de sécurité ici.", '');
+    if(nm === null) return;
+    nm = (nm || '').trim();
+    if(nm && (nm === String(shopInfo.securityCode) || /^\d{3,}$/.test(nm))){
+      alert("Ce n'est pas un nom. Écris le prénom ou le nom de l'employé (par exemple : Awa).");
+      continue;
+    }
+    break;
+  }
+  sellerName = nm || 'Vendeur';
   await storageSet('boutique-seller-name-v1', sellerName);
   sellerMode = true;
   await storageSet('boutique-role-v1', 'seller');
@@ -4637,7 +4642,7 @@ function buildInvoiceFromLines(key, lines){
   return {
     id: key, lines,
     date: first.date,
-    type: first.type,
+    type: lines.some(l=>l.type==='gros') && lines.some(l=>l.type!=='gros') ? 'mixte' : first.type,
     paymentMethod: first.paymentMethod || 'Espèces',
     customer: first.customer || '',
     seller: first.seller || '',
@@ -4678,7 +4683,7 @@ function buildInvoiceText(inv){
   out += line + '\n';
   inv.lines.forEach(l=>{
     const unitLabel = l.type === 'gros' ? 'carton' + (l.qty>1?'s':'') : 'unité' + (l.qty>1?'s':'');
-    out += l.name + '\n';
+    out += l.name + (l.type === 'gros' ? ' (gros)' : ' (détail)') + '\n';
     out += l.qty + ' ' + unitLabel + ' x ' + money(l.unitPrice) + ' = ' + money(l.unitPrice * l.qty) + '\n';
   });
   out += line + '\n';
