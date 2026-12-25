@@ -418,6 +418,7 @@
   .inv-total-row .lbl{ font-size: 14px; color: var(--paper); }
   .inv-total-row .amt{ font-family: var(--font-num); font-size: 20px; color: var(--brass); }
   .inv-footer{ text-align:center; font-size: 11px; color: var(--sage); margin-top: 16px; }
+  .inv-proforma{ display:inline-block; border:1.5px solid var(--brass); color:var(--brass); font-size:12px; font-weight:700; letter-spacing:.06em; padding:3px 10px; border-radius:6px; margin:2px 0 8px; }
   .inv-payment-row{
     display:flex; justify-content:space-between; align-items:center;
     font-size: 12px; color: var(--paper-dim);
@@ -950,7 +951,7 @@
 <div class="overlay" id="overlay4"></div>
 <div class="sheet" id="invoiceSheet">
   <div class="sheet-handle"></div>
-  <h2>Facture</h2>
+  <h2 id="invoiceTitle">Facture</h2>
   <div id="invoicePreview" class="invoice-preview"></div>
   <div class="sheet-actions" style="margin-bottom:8px;">
     <button type="button" class="btn btn-primary" style="background: var(--surface-2); color: var(--paper); border:1px solid var(--brass);" id="shareInvoiceBtn">📤 Partager</button>
@@ -1216,6 +1217,16 @@
     <button type="button" class="btn btn-danger" style="flex:0 0 auto; border-color: var(--coral); color: var(--coral);" id="clearCartBtn">Vider</button>
     <button type="button" class="btn btn-primary" id="checkoutBtn">✅ Valider la vente</button>
   </div>
+  <div class="field-row" style="margin-top:10px; align-items:flex-end;">
+    <div class="field" style="flex:0 0 38%;">
+      <label for="cartProValid">Valable (jours)</label>
+      <input type="number" id="cartProValid" min="1" step="1" value="7">
+    </div>
+    <div class="field">
+      <button type="button" class="btn btn-primary" style="width:100%; background: var(--surface-2); color: var(--brass); border:1px solid var(--brass);" id="proformaBtn">📄 Pré-facture pour le client</button>
+    </div>
+  </div>
+  <div class="stock-note">La pré-facture donne le total au client pour qu'il revienne acheter. Elle n'enregistre aucune vente et ne touche pas au stock.</div>
   <div class="sheet-actions" style="margin-top:8px;">
     <button type="button" class="btn btn-danger" style="flex:1; border-color: var(--line); color: var(--paper);" id="closeCartBtn">Continuer les achats</button>
   </div>
@@ -4632,7 +4643,7 @@ overlay7.addEventListener('click', closeStatsSheet);
 /* ---------- FACTURE ---------- */
 
 function invoiceKeyOf(s){ return s.invoiceId || s.id; }
-function invoiceNumberFor(x){ return 'FA-' + String(x.invoiceId || x.id).slice(-6).toUpperCase(); }
+function invoiceNumberFor(x){ return (x.proforma ? 'PF-' : 'FA-') + String(x.invoiceId || x.id).slice(-6).toUpperCase(); }
 function countInvoices(arr){ return new Set(arr.map(invoiceKeyOf)).size; }
 
 function buildInvoiceFromLines(key, lines){
@@ -4676,7 +4687,7 @@ function buildInvoiceText(inv){
   if(shopInfo.address) out += shopInfo.address + '\n';
   if(shopInfo.phone) out += 'Tél. ' + shopInfo.phone + '\n';
   out += line + '\n';
-  out += 'Facture N° ' + invoiceNumberFor(inv) + '\n';
+  out += (inv.proforma ? 'PRÉ-FACTURE N° ' : 'Facture N° ') + invoiceNumberFor(inv) + '\n';
   out += dateStr + ' - ' + timeStr + '\n';
   if(inv.customer) out += 'Client : ' + inv.customer + '\n';
   if(inv.seller) out += 'Vendeur : ' + inv.seller + '\n';
@@ -4692,6 +4703,13 @@ function buildInvoiceText(inv){
     out += 'Remise : -' + money(inv.discount) + '\n';
   }
   out += 'TOTAL : ' + money(inv.total) + '\n';
+  if(inv.proforma){
+    out += line + '\n';
+    out += 'Pré-facture non payée : rien n\'est encore réservé.\n';
+    out += 'Prix valables jusqu\'au ' + new Date(inv.validUntil).toLocaleDateString('fr-FR') + ', sous réserve de stock.\n';
+    out += 'À bientôt !';
+    return out;
+  }
   if(inv.onCredit){
     out += 'VENTE À CRÉDIT\n';
     if(inv.deposit > 0) out += 'Acompte versé (' + inv.paymentMethod + ') : ' + money(inv.deposit) + '\n';
@@ -4748,6 +4766,14 @@ function buildInvoiceHTML(inv){
       </div>`;
   }
 
+  if(inv.proforma){
+    paymentBlock = `
+    <div class="inv-payment-row">
+      <span>Valable jusqu'au</span>
+      <span style="font-weight:600;">${new Date(inv.validUntil).toLocaleDateString('fr-FR')}</span>
+    </div>`;
+  }
+
   const rows = inv.lines.map(l=>{
     const isGros = l.type === 'gros';
     const unitLabel = isGros ? 'carton' + (l.qty>1?'s':'') : 'unité' + (l.qty>1?'s':'');
@@ -4761,6 +4787,7 @@ function buildInvoiceHTML(inv){
 
   return `
     <p class="inv-shop">${escapeHtml(shopInfo.name || 'Ma Boutique')}</p>
+    ${inv.proforma ? '<div class="inv-proforma">PRÉ-FACTURE · non payée</div>' : ''}
     ${subParts ? `<div class="inv-sub">${subParts}</div>` : `<div class="inv-sub">&nbsp;</div>`}
     <div class="inv-meta">
       <span>N° ${invoiceNumberFor(inv)}</span>
@@ -4782,7 +4809,7 @@ function buildInvoiceHTML(inv){
       <span class="amt">${money(inv.total)}</span>
     </div>
     ${paymentBlock}
-    <div class="inv-footer">Merci de votre achat !</div>
+    <div class="inv-footer">${inv.proforma ? 'Pré-facture : aucun article n\'est réservé, sous réserve de stock. À bientôt !' : 'Merci de votre achat !'}</div>
   `;
 }
 
@@ -4790,13 +4817,39 @@ function openInvoiceSheet(key){
   const inv = buildInvoice(key);
   if(!inv){ showToast('Facture introuvable'); return; }
   currentInvoice = inv;
+  document.getElementById('invoiceTitle').textContent = 'Facture';
   document.getElementById('invoicePreview').innerHTML = buildInvoiceHTML(inv);
   overlay4.classList.add('open');
   invoiceSheet.classList.add('open');
 }
+function openProforma(){
+  if(!cart.length){ showToast('Le panier est vide'); return; }
+  const gross = cartGross();
+  const discount = Math.min(gross, Math.max(0, Math.round(parseFloat(document.getElementById('cartDiscount').value) || 0)));
+  const days = Math.max(1, parseInt(document.getElementById('cartProValid').value) || 7);
+  const now = new Date();
+  const lines = cart.map(l=>({ name:l.name, type:l.type, qty:l.qty, unitPrice:l.unitPrice, total:l.unitPrice*l.qty }));
+  const inv = {
+    id: 'pf' + Date.now(), proforma: true, lines,
+    date: now.toISOString(),
+    validUntil: new Date(now.getTime() + days*86400000).toISOString(),
+    type: 'proforma', paymentMethod: '',
+    customer: document.getElementById('cartCustomer').value.trim(),
+    seller: '', gross, total: gross - discount, discount,
+    onCredit: false, deposit: 0, remaining: 0
+  };
+  currentInvoice = inv;
+  closeCartSheet();
+  document.getElementById('invoiceTitle').textContent = 'Pré-facture';
+  document.getElementById('invoicePreview').innerHTML = buildInvoiceHTML(inv);
+  overlay4.classList.add('open');
+  invoiceSheet.classList.add('open');
+}
+document.getElementById('proformaBtn').addEventListener('click', openProforma);
 function closeInvoiceSheet(){
   overlay4.classList.remove('open');
   invoiceSheet.classList.remove('open');
+  if(currentInvoice && currentInvoice.proforma && cart.length){ currentInvoice = null; openCartSheet(); }
 }
 document.getElementById('closeInvoiceBtn').addEventListener('click', closeInvoiceSheet);
 overlay4.addEventListener('click', closeInvoiceSheet);
@@ -4810,7 +4863,7 @@ function downloadInvoiceFile(inv){
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Facture ${invoiceNumberFor(inv)}</title>
+<title>${inv.proforma ? 'Pré-facture' : 'Facture'} ${invoiceNumberFor(inv)}</title>
 <style>
   body{ font-family: Georgia, serif; background:#ffffff; color:#111111; margin:0; padding:24px; }
   .inv-shop{ font-size:20px; font-weight:600; margin:0 0 2px; }
@@ -4826,6 +4879,7 @@ function downloadInvoiceFile(inv){
   .inv-pay-action{ text-align:center; border:1px solid #ccc; border-radius:8px; padding:12px; margin-top:8px; }
   .inv-footer{ text-align:center; font-size:11px; color:#555555; margin-top:16px; }
   .inv-sum{ display:flex; justify-content:space-between; font-size:12px; color:#555555; padding:3px 0; }
+  .inv-proforma{ display:inline-block; border:1.5px solid #C9A227; color:#8a6d00; font-size:12px; font-weight:700; letter-spacing:.06em; padding:3px 10px; border-radius:6px; margin:2px 0 8px; }
 </style>
 </head>
 <body>
@@ -4836,7 +4890,7 @@ ${buildInvoiceHTML(inv)}
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `facture-${invoiceNumberFor(inv)}.html`;
+  a.download = `${inv.proforma ? 'pre-facture' : 'facture'}-${invoiceNumberFor(inv)}.html`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -4846,7 +4900,7 @@ ${buildInvoiceHTML(inv)}
 document.getElementById('downloadInvoiceBtn').addEventListener('click', ()=>{
   if(!currentInvoice) return;
   downloadInvoiceFile(currentInvoice);
-  showToast('Facture téléchargée');
+  showToast(currentInvoice.proforma ? 'Pré-facture téléchargée' : 'Facture téléchargée');
 });
 
 document.getElementById('shareInvoiceBtn').addEventListener('click', async ()=>{
@@ -4855,7 +4909,7 @@ document.getElementById('shareInvoiceBtn').addEventListener('click', async ()=>{
   if(navigator.share){
     try{
       await navigator.share({
-        title: 'Facture ' + invoiceNumberFor(currentInvoice),
+        title: (currentInvoice.proforma ? 'Pré-facture ' : 'Facture ') + invoiceNumberFor(currentInvoice),
         text: text
       });
       return;
@@ -4865,7 +4919,7 @@ document.getElementById('shareInvoiceBtn').addEventListener('click', async ()=>{
   }
   try{
     await navigator.clipboard.writeText(text);
-    showToast('Facture copiée — colle-la dans ton appli (WhatsApp, RawBT, etc.)');
+    showToast((currentInvoice.proforma ? 'Pré-facture' : 'Facture') + ' copiée — colle-la dans ton appli (WhatsApp, RawBT, etc.)');
   }catch(err){
     showToast("Le partage n'est pas disponible sur ce navigateur");
   }
