@@ -1192,6 +1192,15 @@
       </select>
     </div>
   </div>
+  <div class="field" style="margin-bottom:6px;">
+    <label>Montant reçu par mode (optionnel — si le client paie avec plusieurs modes)</label>
+    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
+      <input type="number" id="cartPayCash" min="0" step="1" placeholder="💵 Espèces">
+      <input type="number" id="cartPayWave" min="0" step="1" placeholder="🌊 Wave">
+      <input type="number" id="cartPayOM" min="0" step="1" placeholder="🍊 Orange M.">
+    </div>
+    <div class="stock-note" style="margin-top:4px;">Laisse vide pour un seul mode (celui choisi à côté de « Paiement »). Sinon, le total des montants doit être égal à la somme encaissée.</div>
+  </div>
   <label style="display:flex; align-items:center; gap:10px; margin:4px 0 10px; color:var(--paper); font-size:14px;">
     <input type="checkbox" id="cartOnCredit" style="width:20px; height:20px;"> 📒 Vente à crédit (acompte possible)
   </label>
@@ -3119,7 +3128,15 @@ function cartCreditInfo(){
   const discount = Math.max(0, Math.round(parseFloat(document.getElementById('cartDiscount').value) || 0));
   const net = Math.max(0, gross - discount);
   const deposit = on ? Math.max(0, Math.round(parseFloat(document.getElementById('cartDeposit').value) || 0)) : 0;
-  return { on, net, deposit, remaining: Math.max(0, net - deposit) };
+  const due = on ? deposit : net;                       // somme encaissée maintenant
+  const split = cartSplitPayments();
+  const splitSum = split.reduce((t,x)=> t + x.amount, 0);
+  return { on, net, deposit, remaining: Math.max(0, net - deposit), due, split, splitSum };
+}
+function cartSplitPayments(){
+  const get = id => Math.max(0, Math.round(parseFloat(document.getElementById(id).value) || 0));
+  return [['Espèces','cartPayCash'],['Wave','cartPayWave'],['Orange Money','cartPayOM']]
+    .map(([method,id]) => ({ method, amount: get(id) })).filter(x => x.amount > 0);
 }
 
 function updateCartTotals(){
@@ -3141,6 +3158,10 @@ function updateCartTotals(){
     btn.disabled = true;
   }else if(problem){
     note.textContent = 'Stock insuffisant pour : ' + problem + '.';
+    note.classList.add('warn');
+    btn.disabled = true;
+  }else if(ci.split.length && ci.splitSum !== ci.due && !(ci.on && ci.deposit > ci.net)){
+    note.textContent = 'Montants par mode : ' + money(ci.splitSum) + ' saisis, ' + money(ci.due) + ' attendus (' + (ci.splitSum < ci.due ? 'il manque ' + money(ci.due - ci.splitSum) : 'il y a ' + money(ci.splitSum - ci.due) + ' en trop') + ').';
     note.classList.add('warn');
     btn.disabled = true;
   }else if(ci.on && ci.deposit > ci.net){
@@ -3182,6 +3203,7 @@ function resetCartForm(){
   document.getElementById('cartCustomer').value = '';
   document.getElementById('cartDeposit').value = '';
   document.getElementById('cartOnCredit').checked = false;
+  ['cartPayCash','cartPayWave','cartPayOM'].forEach(id=> document.getElementById(id).value = '');
 }
 
 async function clearCart(){
@@ -3227,7 +3249,10 @@ async function checkoutCart(){
     if(!creditClient){ showToast('Client introuvable'); return; }
     customer = creditClient.name;
   }
-  const lineMethod = onCredit ? (ci.deposit > 0 ? method : 'Crédit') : method;
+  let payments = ci.split.length ? ci.split : (ci.due > 0 ? [{ method, amount: ci.due }] : []);
+  if(ci.split.length && ci.splitSum !== ci.due){ showToast('Les montants par mode ne font pas ' + money(ci.due)); return; }
+  const mainMethod = payments.length ? payments.slice().sort((a,b)=> b.amount - a.amount)[0].method : method;
+  const lineMethod = onCredit ? (ci.deposit > 0 ? mainMethod : 'Crédit') : mainMethod;
 
   // la remise est répartie sur les lignes (proportionnellement) pour que CA et bénéfices restent exacts
   let remaining = discount;
@@ -3248,6 +3273,7 @@ async function checkoutCart(){
       unitsConsumed: l.qty * l.unitsPer,
       paymentMethod: lineMethod, customer, date,
       ...(sellerMode && sellerName ? { seller: sellerName } : {}),
+      ...(idx === 0 ? { payments } : {}),
       ...(onCredit ? { onCredit: true, deposit: ci.deposit, clientId: creditClient.id } : {})
     };
   });
@@ -4365,6 +4391,7 @@ document.getElementById('checkoutBtn').addEventListener('click', checkoutCart);
 document.getElementById('cartDiscount').addEventListener('input', updateCartTotals);
 document.getElementById('cartOnCredit').addEventListener('change', updateCartTotals);
 document.getElementById('cartDeposit').addEventListener('input', updateCartTotals);
+['cartPayCash','cartPayWave','cartPayOM'].forEach(id=> document.getElementById(id).addEventListener('input', updateCartTotals));
 document.getElementById('cartClient').addEventListener('change', ()=>{
   const c = clients.find(x => x.id === document.getElementById('cartClient').value);
   if(c) document.getElementById('cartCustomer').value = c.name;
@@ -4522,9 +4549,12 @@ function computeCashDay(dayKey){
       received = dep; deposits += dep; creditOnSales += total - dep;
     }
     if(received > 0){
-      const m = first.paymentMethod;
-      const key = (m === 'Espèces' || m === 'Wave' || m === 'Orange Money') ? m : 'Autre';
-      byMethod[key] += received;
+      const pays = (first.payments && first.payments.length) ? first.payments : [{ method: first.paymentMethod, amount: received }];
+      pays.forEach(pp => {
+        const m = pp.method;
+        const key = (m === 'Espèces' || m === 'Wave' || m === 'Orange Money') ? m : 'Autre';
+        byMethod[key] += pp.amount;
+      });
     }
   });
   const dayEntries = creditEntries.filter(e => String(e.date||'').slice(0,10) === dayKey);
@@ -4655,6 +4685,9 @@ function buildInvoiceFromLines(key, lines){
     date: first.date,
     type: lines.some(l=>l.type==='gros') && lines.some(l=>l.type!=='gros') ? 'mixte' : first.type,
     paymentMethod: first.paymentMethod || 'Espèces',
+    payments: (first.payments && first.payments.length) ? first.payments
+      : (first.onCredit ? ((first.deposit||0) > 0 ? [{ method: first.paymentMethod || 'Espèces', amount: first.deposit }] : [])
+                        : [{ method: first.paymentMethod || 'Espèces', amount: lines.reduce((t,l)=> t + l.total, 0) }]),
     customer: first.customer || '',
     seller: first.seller || '',
     gross, total,
@@ -4702,28 +4735,31 @@ function buildInvoiceText(inv){
     out += 'Sous-total : ' + money(inv.gross) + '\n';
     out += 'Remise : -' + money(inv.discount) + '\n';
   }
-  out += 'TOTAL : ' + money(inv.total) + '\n';
+  const payIcon = m => m === 'Wave' ? '🌊 ' : m === 'Orange Money' ? '🍊 ' : '💵 ';
   if(inv.proforma){
+    out += 'TOTAL : ' + money(inv.total) + '\n';
     out += line + '\n';
     out += 'Pré-facture non payée : rien n\'est encore réservé.\n';
     out += 'Prix valables jusqu\'au ' + new Date(inv.validUntil).toLocaleDateString('fr-FR') + ', sous réserve de stock.\n';
     out += 'À bientôt !';
     return out;
   }
-  if(inv.onCredit){
-    out += 'VENTE À CRÉDIT\n';
-    if(inv.deposit > 0) out += 'Acompte versé (' + inv.paymentMethod + ') : ' + money(inv.deposit) + '\n';
-    out += 'RESTE À PAYER : ' + money(inv.remaining) + '\n';
-  }else{
-    out += 'Mode de paiement : ' + inv.paymentMethod + '\n';
+  if(inv.payments.length){
+    out += 'PAIEMENT REÇU\n';
+    inv.payments.forEach(pp=>{ out += pp.method + ' : ' + money(pp.amount) + '\n'; });
   }
-  if(inv.paymentMethod === 'Wave' && shopInfo.waveLink){
+  if(inv.onCredit){
+    out += 'VENTE À CRÉDIT — RESTE À PAYER : ' + money(inv.remaining) + '\n';
+  }
+  const only = inv.payments.length === 1 ? inv.payments[0].method : '';
+  if(only === 'Wave' && shopInfo.waveLink){
     out += 'Payer via Wave : ' + shopInfo.waveLink + '\n';
   }
-  if(inv.paymentMethod === 'Orange Money' && shopInfo.orangeMoney){
+  if(only === 'Orange Money' && shopInfo.orangeMoney){
     out += 'Payer via Orange Money : ' + shopInfo.orangeMoney + '\n';
   }
   out += line + '\n';
+  out += 'TOTAL FACTURE : ' + money(inv.total) + '\n';
   out += 'Merci de votre achat !';
   return out;
 }
@@ -4737,19 +4773,16 @@ function buildInvoiceHTML(inv){
   const subParts = [addressLine, phoneLine].filter(Boolean).join(' · ');
   const method = inv.paymentMethod;
 
-  let paymentBlock = inv.onCredit ? `
-    <div class="inv-payment-row">
-      <span>Vente à crédit</span>
-      <span style="font-weight:600;">📒 ${inv.deposit > 0 ? 'Acompte ' + escapeHtml(method) : 'Sans acompte'}</span>
-    </div>
-    ${inv.deposit > 0 ? `<div class="inv-sum"><span>Acompte versé</span><span>${money(inv.deposit)}</span></div>` : ''}
-    <div class="inv-sum" style="font-weight:700;"><span>Reste à payer</span><span>${money(inv.remaining)}</span></div>` : `
-    <div class="inv-payment-row">
-      <span>Mode de paiement</span>
-      <span style="font-weight:600;">${method === 'Wave' ? '🌊 ' : method === 'Orange Money' ? '🍊 ' : '💵 '}${escapeHtml(method)}</span>
-    </div>`;
-
-  if(method === 'Wave' && shopInfo.waveLink){
+  let paymentBlock = '';
+  if(inv.payments.length){
+    paymentBlock += `<div class="inv-payment-row"><span>Paiement reçu</span><span></span></div>` +
+      inv.payments.map(pp => `<div class="inv-sum"><span>${pp.method === 'Wave' ? '🌊 ' : pp.method === 'Orange Money' ? '🍊 ' : '💵 '}${escapeHtml(pp.method)}</span><span>${money(pp.amount)}</span></div>`).join('');
+  }
+  if(inv.onCredit){
+    paymentBlock += `<div class="inv-sum" style="font-weight:700;"><span>📒 Vente à crédit — reste à payer</span><span>${money(inv.remaining)}</span></div>`;
+  }
+  const only = inv.payments.length === 1 ? inv.payments[0].method : '';
+  if(only === 'Wave' && shopInfo.waveLink){
     const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=' + encodeURIComponent(shopInfo.waveLink);
     paymentBlock += `
       <div class="inv-pay-action">
@@ -4758,7 +4791,7 @@ function buildInvoiceHTML(inv){
         <a href="${escapeHtml(shopInfo.waveLink)}" target="_blank" style="font-size:11px; color:var(--brass); word-break:break-all;">${escapeHtml(shopInfo.waveLink)}</a>
       </div>`;
   }
-  if(method === 'Orange Money' && shopInfo.orangeMoney){
+  if(only === 'Orange Money' && shopInfo.orangeMoney){
     paymentBlock += `
       <div class="inv-pay-action">
         <div style="font-size:11px; color:var(--sage);">Envoyer le paiement au numéro Orange Money :</div>
@@ -4804,11 +4837,11 @@ function buildInvoiceHTML(inv){
     ${inv.discount > 0 ? `
     <div class="inv-sum"><span>Sous-total</span><span>${money(inv.gross)}</span></div>
     <div class="inv-sum"><span>Remise</span><span>-${money(inv.discount)}</span></div>` : ''}
+    ${paymentBlock}
     <div class="inv-total-row">
-      <span class="lbl">Total à payer</span>
+      <span class="lbl">${inv.proforma ? 'Total à payer' : 'TOTAL FACTURE'}</span>
       <span class="amt">${money(inv.total)}</span>
     </div>
-    ${paymentBlock}
     <div class="inv-footer">${inv.proforma ? 'Pré-facture : aucun article n\'est réservé, sous réserve de stock. À bientôt !' : 'Merci de votre achat !'}</div>
   `;
 }
@@ -4833,7 +4866,7 @@ function openProforma(){
     id: 'pf' + Date.now(), proforma: true, lines,
     date: now.toISOString(),
     validUntil: new Date(now.getTime() + days*86400000).toISOString(),
-    type: 'proforma', paymentMethod: '',
+    type: 'proforma', paymentMethod: '', payments: [],
     customer: document.getElementById('cartCustomer').value.trim(),
     seller: '', gross, total: gross - discount, discount,
     onCredit: false, deposit: 0, remaining: 0
