@@ -960,6 +960,19 @@
   <div class="sheet-actions" style="margin-bottom:8px;">
     <button type="button" class="btn btn-primary" style="background: var(--surface-2); color: var(--brass); border:1px solid var(--brass);" id="downloadInvoiceBtn">💾 Télécharger la facture</button>
   </div>
+  <div class="field-row owner-only" id="invFixRow" style="align-items:flex-end; margin-bottom:8px;">
+    <div class="field">
+      <label for="invFixMethod">Corriger le mode de paiement</label>
+      <select id="invFixMethod">
+        <option value="Espèces">💵 Espèces</option>
+        <option value="Wave">🌊 Wave</option>
+        <option value="Orange Money">🍊 Orange Money</option>
+      </select>
+    </div>
+    <div class="field" style="flex:0 0 40%;">
+      <button type="button" class="btn btn-primary" style="width:100%; background: var(--surface-2); color: var(--brass); border:1px solid var(--brass);" id="invFixBtn">✏️ Corriger</button>
+    </div>
+  </div>
   <div class="sheet-actions">
     <button type="button" class="btn btn-danger" style="flex:1; border-color: var(--line); color: var(--paper);" id="closeInvoiceBtn">Fermer</button>
   </div>
@@ -2937,6 +2950,7 @@ function openSellSheet(productId, type){
   document.getElementById('sellSub').textContent = isGros ? 'Vente en gros (par carton)' : 'Vente au détail (par unité)';
   document.getElementById('sellQtyLabel').textContent = isGros ? 'Nombre de cartons' : 'Quantité (unités)';
   document.getElementById('sellQty').value = 1;
+  document.getElementById('sellPaymentMethod').value = cart.length ? document.getElementById('cartPaymentMethod').value : 'Espèces';
   document.getElementById('sellQty').max = isGros ? Math.floor(p.qty / (p.cartonUnits||1)) : p.qty;
   updateSellPreview();
   overlay2.classList.add('open');
@@ -3058,6 +3072,7 @@ async function addCurrentToCart(){
   if(!p) return;
   const type = sellContext.type;
   const isGros = type === 'gros';
+  document.getElementById('cartPaymentMethod').value = document.getElementById('sellPaymentMethod').value;
   const qty = Math.max(1, parseInt(document.getElementById('sellQty').value) || 0);
   const unitsPer = isGros ? (p.cartonUnits || 1) : 1;
   if(qty * unitsPer + cartUnitsFor(p.id) > p.qty){ showToast('Stock insuffisant (panier inclus)'); return; }
@@ -3074,7 +3089,7 @@ async function addCurrentToCart(){
   await saveCart();
   closeSellSheet();
   render();
-  showToast(isGros ? 'Ajouté au panier (en gros)' : 'Ajouté au panier (détail)');
+  showToast((isGros ? 'Ajouté au panier (en gros)' : 'Ajouté au panier (détail)') + ' · paiement ' + document.getElementById('cartPaymentMethod').value);
 }
 
 function openCartSheet(){
@@ -3204,6 +3219,7 @@ function resetCartForm(){
   document.getElementById('cartDeposit').value = '';
   document.getElementById('cartOnCredit').checked = false;
   ['cartPayCash','cartPayWave','cartPayOM'].forEach(id=> document.getElementById(id).value = '');
+  document.getElementById('cartPaymentMethod').value = 'Espèces';
 }
 
 async function clearCart(){
@@ -4851,6 +4867,8 @@ function openInvoiceSheet(key){
   if(!inv){ showToast('Facture introuvable'); return; }
   currentInvoice = inv;
   document.getElementById('invoiceTitle').textContent = 'Facture';
+  document.getElementById('invFixRow').style.display = '';
+  document.getElementById('invFixMethod').value = (inv.payments[0] && inv.payments[0].method) || inv.paymentMethod || 'Espèces';
   document.getElementById('invoicePreview').innerHTML = buildInvoiceHTML(inv);
   overlay4.classList.add('open');
   invoiceSheet.classList.add('open');
@@ -4874,11 +4892,30 @@ function openProforma(){
   currentInvoice = inv;
   closeCartSheet();
   document.getElementById('invoiceTitle').textContent = 'Pré-facture';
+  document.getElementById('invFixRow').style.display = 'none';
   document.getElementById('invoicePreview').innerHTML = buildInvoiceHTML(inv);
   overlay4.classList.add('open');
   invoiceSheet.classList.add('open');
 }
 document.getElementById('proformaBtn').addEventListener('click', openProforma);
+document.getElementById('invFixBtn').addEventListener('click', async ()=>{
+  if(!currentInvoice || currentInvoice.proforma) return;
+  const m = document.getElementById('invFixMethod').value;
+  const key = currentInvoice.id;
+  const lines = sales.filter(x => invoiceKeyOf(x) === key);
+  if(!lines.length) return;
+  const received = currentInvoice.onCredit ? Math.min(currentInvoice.deposit || 0, currentInvoice.total) : currentInvoice.total;
+  lines.forEach((l, i) => {
+    if(!(l.onCredit && !(l.deposit > 0))) l.paymentMethod = m;
+    if(i === 0) l.payments = received > 0 ? [{ method: m, amount: received }] : [];
+    else delete l.payments;
+  });
+  await saveSales();
+  currentInvoice = buildInvoice(key);
+  document.getElementById('invoicePreview').innerHTML = buildInvoiceHTML(currentInvoice);
+  render();
+  showToast('Paiement corrigé : ' + m);
+});
 function closeInvoiceSheet(){
   overlay4.classList.remove('open');
   invoiceSheet.classList.remove('open');
