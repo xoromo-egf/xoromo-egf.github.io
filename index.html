@@ -973,6 +973,9 @@
       <button type="button" class="btn btn-primary" style="width:100%; background: var(--surface-2); color: var(--brass); border:1px solid var(--brass);" id="invFixBtn">✏️ Corriger</button>
     </div>
   </div>
+  <div class="sheet-actions owner-only" id="invEditRow" style="margin-bottom:8px;">
+    <button type="button" class="btn btn-primary" style="background: var(--surface-2); color: var(--brass); border:1px solid var(--brass);" id="invEditBtn">✏️ Modifier cette facture (erreur)</button>
+  </div>
   <div class="sheet-actions">
     <button type="button" class="btn btn-danger" style="flex:1; border-color: var(--line); color: var(--paper);" id="closeInvoiceBtn">Fermer</button>
   </div>
@@ -4868,6 +4871,7 @@ function openInvoiceSheet(key){
   currentInvoice = inv;
   document.getElementById('invoiceTitle').textContent = 'Facture';
   document.getElementById('invFixRow').style.display = '';
+  document.getElementById('invEditRow').style.display = '';
   document.getElementById('invFixMethod').value = (inv.payments[0] && inv.payments[0].method) || inv.paymentMethod || 'Espèces';
   document.getElementById('invoicePreview').innerHTML = buildInvoiceHTML(inv);
   overlay4.classList.add('open');
@@ -4893,11 +4897,56 @@ function openProforma(){
   closeCartSheet();
   document.getElementById('invoiceTitle').textContent = 'Pré-facture';
   document.getElementById('invFixRow').style.display = 'none';
+  document.getElementById('invEditRow').style.display = 'none';
   document.getElementById('invoicePreview').innerHTML = buildInvoiceHTML(inv);
   overlay4.classList.add('open');
   invoiceSheet.classList.add('open');
 }
 document.getElementById('proformaBtn').addEventListener('click', openProforma);
+document.getElementById('invEditBtn').addEventListener('click', async ()=>{
+  if(sellerMode){ ownerOnlyToast(); return; }
+  if(!currentInvoice || currentInvoice.proforma) return;
+  if(cart.length){ showToast('Ton panier contient déjà des articles : valide-le ou vide-le d\'abord.'); return; }
+  const key = currentInvoice.id;
+  const lines = sales.filter(x => invoiceKeyOf(x) === key);
+  if(!lines.length) return;
+  const debt = creditEntries.some(e => e.invoiceId === key);
+  if(!confirm('Modifier cette facture ?\n\nLa vente est annulée, le stock est remis' + (debt ? ', la dette liée est retirée' : '') + ', et les articles reviennent dans le panier pour que tu les corriges puis revalides.')) return;
+  const first = lines[0];
+  const inv = currentInvoice;
+  // 1. annuler la vente : stock remis, lignes et dette liée supprimées
+  lines.forEach(l=>{ const pr = products.find(x=>x.id===l.productId); if(pr) pr.qty += l.unitsConsumed; });
+  sales = sales.filter(x => invoiceKeyOf(x) !== key);
+  creditEntries = creditEntries.filter(e => e.invoiceId !== key);
+  // 2. remettre les lignes dans le panier (prix d'origine conservés)
+  cart = lines.map(l=>{
+    const gross = l.unitPrice * l.qty;
+    const unitBuy = l.qty ? l.unitPrice - Math.round(((l.profit || 0) + (l.discount || 0)) / l.qty) : 0;
+    return { productId: l.productId, name: l.name, sector: l.sector || 'Général', type: l.type, qty: l.qty,
+             unitPrice: l.unitPrice, unitBuy, unitsPer: l.qty ? Math.max(1, Math.round((l.unitsConsumed || l.qty) / l.qty)) : 1 };
+  });
+  await saveProducts(); await saveSales(); await saveCredits(); await saveCart();
+  closeInvoiceSheet();
+  render();
+  renderCartSheet();
+  // 3. préremplir le formulaire du panier
+  const V = (id,v)=> document.getElementById(id).value = v;
+  V('cartCustomer', inv.customer || '');
+  V('cartDiscount', inv.discount > 0 ? inv.discount : '');
+  const pays = inv.payments || [];
+  if(pays.length === 1) V('cartPaymentMethod', pays[0].method);
+  else if(pays.length > 1){
+    pays.forEach(pp=>{ const id = pp.method === 'Wave' ? 'cartPayWave' : pp.method === 'Orange Money' ? 'cartPayOM' : 'cartPayCash'; V(id, pp.amount); });
+  }
+  if(inv.onCredit){
+    document.getElementById('cartOnCredit').checked = true;
+    V('cartDeposit', inv.deposit > 0 ? inv.deposit : '');
+    if(first.clientId) V('cartClient', first.clientId);
+  }
+  updateCartTotals();
+  openCartSheet();
+  showToast('Facture remise dans le panier : corrige-la puis valide');
+});
 document.getElementById('invFixBtn').addEventListener('click', async ()=>{
   if(!currentInvoice || currentInvoice.proforma) return;
   const m = document.getElementById('invFixMethod').value;
