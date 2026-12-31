@@ -518,13 +518,21 @@
     .tabbar{ left:calc((100vw - var(--side))/2); }
     .fab{ left:calc((100vw - var(--side))/2); }
     .cart-bar, .low-alert{ left:calc((100vw - var(--side))/2); }
-    #chipRow{
+    #sideCol{
       position:fixed; right:0; top:0; bottom:0; width:var(--side);
-      flex-direction:column; flex-wrap:nowrap; overflow-y:auto; overflow-x:hidden; max-height:none;
-      padding:16px 12px 80px; gap:8px; background:var(--bg); border-left:1px solid var(--line); z-index:20;
+      overflow-y:auto; overflow-x:hidden; padding:16px 12px 80px;
+      display:flex; flex-direction:column; gap:16px;
+      background:var(--bg); border-left:1px solid var(--line); z-index:20;
     }
-    #chipRow::before{ content:'Catégories'; color:var(--sage); font-size:13px; letter-spacing:.04em; text-transform:uppercase; padding:0 2px 2px; }
-    #chipRow .chip{ width:100%; justify-content:flex-start; text-align:left; flex-shrink:0; }
+    #sideCol .chips{
+      flex-direction:column; flex-wrap:nowrap; overflow:visible; max-height:none;
+      gap:8px; margin:0 !important; padding:0;
+    }
+    #sideCol .chips::before{ color:var(--sage); font-size:13px; letter-spacing:.04em; text-transform:uppercase; padding:0 2px 2px; }
+    #sectorChipRow::before{ content:'Secteur'; }
+    #colorChipRow::before{ content:'Couleur'; }
+    #chipRow::before{ content:'Catégories'; }
+    #sideCol .chip{ width:100%; justify-content:flex-start; text-align:left; flex-shrink:0; }
   }
 
   /* Écriture plus grande + catégories en cases */
@@ -644,9 +652,11 @@
     <input type="text" id="searchInput" placeholder="Chercher un article…">
     <button type="button" id="scanBtn" class="scan-btn" aria-label="Scanner un code-barres">📷</button>
   </div>
+  <div id="sideCol">
   <div class="chips" id="sectorChipRow" style="margin-bottom:8px;"></div>
   <div class="chips" id="colorChipRow" style="margin-bottom:8px;"></div>
   <div class="chips" id="chipRow"></div>
+  </div>
 </div>
 
 <div class="backup-banner" id="licenceBanner" style="display:none;">
